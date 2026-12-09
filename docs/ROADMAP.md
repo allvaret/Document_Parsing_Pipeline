@@ -750,7 +750,7 @@ medido**: depende da densidade do PDF), de 5 a 12 vezes a janela, e nem os 32k n
 Qwen2.5 bastam. Ou seja: documento grande exige dividir o trabalho (map-reduce) ou um
 provedor de janela longa (Gemini).
 
-**Passo 0 — falhas silenciosas de contexto. Feito (25/11, `fix/llm-contexto`).**
+**Passo 0 — falhas silenciosas de contexto.** *Revertido no merge da Fase 6 (`07da08d`, decisão: o client da fase 6 é o veredito). Voltou só o `ctx_usage` (09/12), para o aviso de 90% do batch funcionar; recusa prévia e `LLMContextOverflowError` não existem hoje.*
 - `client.generate` recusa **antes** de chamar o prompt acima de `num_ctx × 4` caracteres
   (estouro certo até para prosa pura) e, **depois** da resposta, trata
   `prompt_eval_count + eval_count ≥ num_ctx − 64` como corte (`LLMContextOverflowError`,
@@ -786,7 +786,7 @@ provedor de janela longa (Gemini).
 6. **Teto de páginas e tempo.** `MAX_PAGES=150` pode barrar o Itaú; rever junto com o tempo
    medido no passo 1 (hipótese: dezenas de minutos por documento com map-reduce local). O
    `timeout` de 600 s vale por chamada, então serve por grupo.
-7. **`GeminiProvider` (alternativa de uma chamada só).** Mesmo contrato `LLMProvider`, chave
+7. **`GeminiProvider` (alternativa de uma chamada só).** *Feito (09/12, `feat/gemini-provider`): `--provider gemini`, chave por `GEMINI_API_KEY` (env ou `.env`), 429 com espera pelo `retryDelay`, `LLMRateLimitError`, `ctx_usage` pelo `inputTokenLimit` do modelo. Falta validar em lote real.* Mesmo contrato `LLMProvider`, chave
    por variável de ambiente, rodando só no batch local (nunca no servidor). Tratar HTTP 429
    (cota) com espera, que hoje não está em `RETRY_STATUS`. Plano gratuito: cota diária por
    projeto e dados usados pelo Google para treino (aceitável: os relatórios são públicos).
