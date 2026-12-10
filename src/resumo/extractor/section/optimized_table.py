@@ -7,6 +7,7 @@ import pdfplumber
 from resumo.extractor.group_text_line import TextLine
 from resumo.extractor.section.detect_region_text import LineRegion, PageBBox, TableRegion
 from resumo.extractor.section.table_grid import build_grid
+from resumo.extractor.section.table_unit import detect_unit
 
 
 # ── conversão de coordenadas ───────────────────────────────────────────────────
@@ -59,6 +60,9 @@ def _detect_tables_plumber(
             detected.append(bbox)
 
     return detected
+
+
+_CAPTION_HEIGHT = 60      # pontos acima da tabela onde se procura a legenda
 
 
 # ── extração e formatação ──────────────────────────────────────────────────────
@@ -285,7 +289,10 @@ def _extract_table_from_bbox(
 
     confidence, note = _score_table_confidence(rows, row_types)
 
+    header = " ".join(" ".join(row) for row in rows[:3])
+    caption = page.crop((0, max(y0 - _CAPTION_HEIGHT, 0), page.width, y0)).extract_text() if y0 > 1 else ""
     return {
+        "unit":       detect_unit(header, caption or "", page.extract_text() or ""),
         "markdown":   _rows_to_markdown(rows), # type: ignore
         "confidence": confidence,
         "note":       note,

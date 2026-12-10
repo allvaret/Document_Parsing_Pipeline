@@ -57,6 +57,12 @@ def test_regiao_sem_tabela_detectada_vira_texto(tmp_path):
     assert all(f"{i}.456" in content for i in range(6))
 
 
+def test_tabela_leva_unidade_e_pagina_ao_payload():
+    table = TableRegion("table", 3, 0, 1, "| Receita | 10.599 |", "high", [], unit="R$ milhões")
+    block = qualify_blocks(DocumentSection(title="Destaques", page=2, blocks=[table]))[0]
+    assert (block["unit"], block["page"]) == ("R$ milhões", 3)
+
+
 def test_tabela_com_numeros_em_formato_br_nao_e_descartada():
     """'10.599' não casava como valor financeiro: a tabela 'low' sumia do payload."""
     table = TableRegion("table", 0, 0, 1, "| Receita | 10.599 | 10.420 |", "low", [])

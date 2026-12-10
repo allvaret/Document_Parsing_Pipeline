@@ -70,6 +70,7 @@ class TableRegion:
         confidence:  str        # "high" | "low"
         page_spans: list[PageBBox]
         note:        str | None = None
+        unit:        str | None = None     # "R$ milhões"
 
 
 

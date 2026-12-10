@@ -115,7 +115,10 @@ def qualify_blocks(section: DocumentSection) -> List[dict]:
             conf = block.confidence
             if conf == "low" and _FINANCIAL_VALUE_RE.search(block.markdown):
                 conf = "high"
-            qualified.append({"type": "table", "confidence": conf, "markdown": block.markdown})
+            entry = {"type": "table", "confidence": conf, "markdown": block.markdown, "page": block.page}
+            if block.unit:
+                entry["unit"] = block.unit
+            qualified.append(entry)
     return qualified
 
 
