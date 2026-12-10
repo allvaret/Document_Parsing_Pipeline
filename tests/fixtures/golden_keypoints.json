@@ -1,0 +1,235 @@
+{
+  "Desempenho Financeiro Petrobras 3T26.pdf": {
+    "ticker": "PETR4",
+    "period": "3T26",
+    "report_type_expected": "EARNINGS_RELEASE",
+    "keypoints": [
+      {
+        "metric": "Receita Total",
+        "value_text": "169.353",
+        "variation_text": "32,4",
+        "variation_base": "3T25",
+        "period": "3T26",
+        "page": 6,
+        "source_quote": "Receita de vendas 169.353 169.530 127.906 462.569 370.178 (0,1) 32,4 25,0"
+      },
+      {
+        "metric": "Lucro Líquido",
+        "value_text": "39.750",
+        "variation_text": "21,5",
+        "variation_base": "3T25",
+        "period": "3T26",
+        "page": 6,
+        "source_quote": "Lucro líquido (Prejuízo) - Acionistas Petrobras 39.750 52.445 32.705 124.858 94.566 (24,2) 21,5 32,0"
+      },
+      {
+        "metric": "EBITDA",
+        "value_text": "85.822",
+        "variation_text": "34,3",
+        "variation_base": "3T25",
+        "period": "3T26",
+        "page": 6,
+        "source_quote": "EBITDA ajustado 85.822 93.843 63.913 239.308 177.254 (8,5) 34,3 35,0"
+      },
+      {
+        "metric": "Patrimônio Líquido",
+        "value_text": "505.631",
+        "variation_text": null,
+        "variation_base": null,
+        "period": "3T26",
+        "page": 23,
+        "source_quote": "Patrimônio Líquido 505.631 417.587"
+      }
+    ]
+  },
+  "vale_ifrs_3q26_por_1.pdf": {
+    "ticker": "VALE3",
+    "period": "3T26",
+    "report_type_expected": "EARNINGS_RELEASE",
+    "keypoints": [
+      {
+        "metric": "Receita Total",
+        "value_text": "10.599",
+        "variation_text": "2 %",
+        "variation_base": "3T25",
+        "period": "3T26",
+        "page": 1,
+        "source_quote": "Receita líquida de vendas 10.599 10.420 2 % 10.498 1 %"
+      },
+      {
+        "metric": "EBITDA",
+        "value_text": "3.327",
+        "variation_text": "-24 %",
+        "variation_base": "3T25",
+        "period": "3T26",
+        "page": 1,
+        "source_quote": "EBITDA ajustado 3.327 4.369 -24 % 3.676 -9 %"
+      },
+      {
+        "metric": "Lucro Líquido",
+        "value_text": "1.255",
+        "variation_text": "-53 %",
+        "variation_base": "3T25",
+        "period": "3T26",
+        "page": 1,
+        "source_quote": "Lucro líquido atribuível 1.255 2.685 -53 % 1.375 -9 %"
+      },
+      {
+        "metric": "Patrimônio Líquido",
+        "value_text": "38.577",
+        "variation_text": "-9 %",
+        "variation_base": "3T25",
+        "period": "3T26",
+        "page": 25,
+        "source_quote": "Patrimônio líquido total 38.577 42.281 -9 % 38.946 -1 %"
+      },
+      {
+        "metric": "Resultado Operacional",
+        "value_text": "1.593",
+        "variation_text": "-43 %",
+        "variation_base": "3T25",
+        "period": "3T26",
+        "page": 24,
+        "source_quote": "Lucro operacional 1.593 2.791 -43 % 2.155 -26 %"
+      }
+    ]
+  },
+  "release_de_resultados_3t26 klabin.pdf": {
+    "ticker": "KLBN11",
+    "period": "3T26",
+    "report_type_expected": "EARNINGS_RELEASE",
+    "keypoints": [
+      {
+        "metric": "Receita Total",
+        "value_text": "5.566",
+        "variation_text": "3%",
+        "variation_base": "3T25",
+        "period": "3T26",
+        "page": 3,
+        "source_quote": "Receita Líquida² 5.566 5.151 5.426 8% 3%"
+      },
+      {
+        "metric": "EBITDA",
+        "value_text": "1.856",
+        "variation_text": "-12%",
+        "variation_base": "3T25",
+        "period": "3T26",
+        "page": 3,
+        "source_quote": "EBITDA Ajustado 1.856 1.962 2.117 -5% -12%"
+      },
+      {
+        "metric": "Lucro Líquido",
+        "value_text": "393",
+        "variation_text": "-18%",
+        "variation_base": "3T25",
+        "period": "3T26",
+        "page": 3,
+        "source_quote": "Lucro (prejuízo) Líquido 393 387 478 2% -18%"
+      },
+      {
+        "metric": "Resultado Operacional",
+        "value_text": "898.543",
+        "variation_text": "-34%",
+        "variation_base": "3T25",
+        "period": "3T26",
+        "page": 39,
+        "source_quote": "Resultado Oper. antes Desp. Fin. 898.543 1.036.149 1.358.401 -13% -34%"
+      }
+    ]
+  },
+  "relatorio_da_administracao_3t26_pt itausa.pdf": {
+    "ticker": "ITSA4",
+    "period": "3T26",
+    "report_type_expected": "RELATORIO_ADMINISTRACAO",
+    "keypoints": [
+      {
+        "metric": "Lucro Líquido",
+        "value_text": "4.955",
+        "variation_text": "20%",
+        "variation_base": "3T25",
+        "period": "3T26",
+        "page": 1,
+        "source_quote": "Lucro Líquido1 4.955 4.145 20%"
+      },
+      {
+        "metric": "ROE",
+        "value_text": "20,7%",
+        "variation_text": "2,4 p.p.",
+        "variation_base": "3T25",
+        "period": "3T26",
+        "page": 1,
+        "source_quote": "ROE sobre PL médio (%)1,2 20,7% 18,2% 2,4 p.p."
+      },
+      {
+        "metric": "Patrimônio Líquido",
+        "value_text": "97.982",
+        "variation_text": "6%",
+        "variation_base": "3T25",
+        "period": "3T26",
+        "page": 1,
+        "source_quote": "Patrimônio Líquido 97.982 92.412 6%"
+      }
+    ]
+  },
+  "release_3t26pomo.pdf": {
+    "ticker": "POMO4",
+    "period": "3T26",
+    "report_type_expected": "EARNINGS_RELEASE",
+    "keypoints": [
+      {
+        "metric": "Receita Total",
+        "value_text": "2.293,5",
+        "variation_text": "-8,5%",
+        "variation_base": "3T25",
+        "period": "3T26",
+        "page": 1,
+        "source_quote": "Receita operacional líquida 2.293,5 2.505,4 -8,5%"
+      },
+      {
+        "metric": "EBITDA",
+        "value_text": "274,1",
+        "variation_text": "-34,7%",
+        "variation_base": "3T25",
+        "period": "3T26",
+        "page": 1,
+        "source_quote": "EBITDA (1) 274,1 419,8 -34,7%"
+      },
+      {
+        "metric": "Lucro Líquido",
+        "value_text": "186,5",
+        "variation_text": "-43,4%",
+        "variation_base": "3T25",
+        "period": "3T26",
+        "page": 1,
+        "source_quote": "Lucro Líquido 186,5 329,6 -43,4%"
+      },
+      {
+        "metric": "Margem Líquida",
+        "value_text": "8,1%",
+        "variation_text": "-5,0 pp",
+        "variation_base": "3T25",
+        "period": "3T26",
+        "page": 1,
+        "source_quote": "Margem Líquida 8,1% 13,2% -5,0 pp"
+      },
+      {
+        "metric": "ROE",
+        "value_text": "27,8%",
+        "variation_text": "-2,3 pp",
+        "variation_base": "3T25",
+        "period": "3T26",
+        "page": 1,
+        "source_quote": "Retorno s/ o Patrimônio Líquido (ROE) (3) 27,8% 30,1% -2,3 pp"
+      },
+      {
+        "metric": "Patrimônio Líquido",
+        "value_text": "4.260,8",
+        "variation_text": "0,5%",
+        "variation_base": "2T26",
+        "period": "3T26",
+        "page": 1,
+        "source_quote": "Patrimônio Líquido 4.260,8 4.240,2 0,5%"
+      }
+    ]
+  }
+}
