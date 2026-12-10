@@ -93,7 +93,8 @@ def _is_numeric_fragment(text: str) -> bool:
     return numeric / len(tokens) > _NUMERIC_FRAG_RATIO
 
 
-_FINANCIAL_VALUE_RE = re.compile(r'R\$\s*[\d.,]+|[\d.,]+%|\d{3,}[.,]\d')
+# R$, percentual, milhar BR ("10.599") ou decimal ("1,2").
+_FINANCIAL_VALUE_RE = re.compile(r'R\$\s*[\d.,]+|[\d.,]+%|\d{1,3}(?:\.\d{3})+|\d+,\d|\d{3,}[.,]\d')
 
 def qualify_blocks(section: DocumentSection) -> List[dict]:
     qualified = []

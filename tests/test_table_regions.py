@@ -4,7 +4,8 @@ import pymupdf
 
 from resumo.extractor.group_text_line import group_atoms_into_lines
 from resumo.extractor.parsers import decomp_pdf
-from resumo.extractor.section.detect_region_text import detect_regions
+from resumo.extractor.section.build_section import DocumentSection, qualify_blocks
+from resumo.extractor.section.detect_region_text import TableRegion, detect_regions
 from resumo.extractor.section.optimized_table import enrich_line_regions
 
 ROWS = [("R$ milhoes", "3T26", "3T25"), ("Receita", "1.111", "2.222"), ("EBITDA", "3.333", "4.444")]
@@ -54,3 +55,9 @@ def test_regiao_sem_tabela_detectada_vira_texto(tmp_path):
     doc.save(path)
     content = _content(path)
     assert all(f"{i}.456" in content for i in range(6))
+
+
+def test_tabela_com_numeros_em_formato_br_nao_e_descartada():
+    """'10.599' não casava como valor financeiro: a tabela 'low' sumia do payload."""
+    table = TableRegion("table", 0, 0, 1, "| Receita | 10.599 | 10.420 |", "low", [])
+    assert qualify_blocks(DocumentSection("Destaques", 0, [table]))[0]["confidence"] == "high"
