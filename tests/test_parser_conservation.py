@@ -18,7 +18,7 @@ ASSETS = Path(__file__).resolve().parents[1] / "assets"
 _NUMBER = re.compile(r"\d[\d.,]*\d|\d")
 
 # Média medida. Só sobe, junto com as correções do parser.
-MIN_MEAN_SECTIONS = 0.28
+MIN_MEAN_SECTIONS = 0.98
 
 pytestmark = pytest.mark.integration
 

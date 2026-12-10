@@ -24,7 +24,7 @@ GOLDEN = json.loads(
 )
 
 # Taxa medida na criação do golden set. Só sobe, junto com as correções do extrator.
-GOLDEN_MIN_ACCURACY = 1 / 22
+GOLDEN_MIN_ACCURACY = 6 / 22
 
 pytestmark = pytest.mark.integration
 

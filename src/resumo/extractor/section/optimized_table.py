@@ -1,8 +1,10 @@
 from __future__ import annotations
 import re
+from typing import Callable
 
 import pdfplumber
 
+from resumo.extractor.group_text_line import TextLine
 from resumo.extractor.section.detect_region_text import LineRegion, PageBBox, TableRegion
 
 
@@ -58,44 +60,6 @@ def _detect_tables_plumber(
     return detected
 
 
-# ── intersecção ────────────────────────────────────────────────────────────────
-
-def _intersects(
-    region: LineRegion | TableRegion,
-    bbox:   PageBBox,
-) -> bool:
-    """
-    Verifica se uma região intersecta uma bbox do pdfplumber.
-    Ambas devem estar na mesma página e ter sobreposição vertical mínima de 30%.
-    """
-    if region.page != bbox.page:
-        return False
-
-    overlap_start = max(region.y_start, bbox.y_start)
-    overlap_end   = min(region.y_end,   bbox.y_end)
-    overlap       = overlap_end - overlap_start
-
-    if overlap <= 0:
-        return False
-
-    region_height = region.y_end - region.y_start
-    if region_height <= 0:
-        return False
-
-    return (overlap / region_height) >= 0.30
-
-
-def _find_intersecting_bbox(
-    region:   LineRegion | TableRegion,
-    detected: list[PageBBox],
-) -> PageBBox | None:
-    """Retorna a primeira bbox do pdfplumber que intersecta a região, ou None."""
-    for bbox in detected:
-        if _intersects(region, bbox):
-            return bbox
-    return None
-
-
 # ── extração e formatação ──────────────────────────────────────────────────────
 
 def _is_coherent_table(rows: list[list[str | None]]) -> bool:
@@ -135,101 +99,85 @@ def _rows_to_markdown(rows: list[list[str | None]]) -> str:
     return "\n".join(lines)
 
 
-# ── promoção / rebaixamento ────────────────────────────────────────────────────
+# ── enriquecimento ─────────────────────────────────────────────────────────────
 
-def _promote_to_table(
-    region:      LineRegion | TableRegion,
-    bbox:        PageBBox,
-    plumber_pdf: pdfplumber.PDF, # type: ignore
-) -> TableRegion | None:
-    """
-    Tenta extrair o markdown da bbox e construir um TableRegion.
-    Retorna None se a extração falhar.
-    """
-    result = _extract_table_from_bbox(plumber_pdf, bbox)
-    if result is None:
-        return None
-
-    return TableRegion(
-        region_type = "table",
-        page_spans  = [bbox],
-        page        = region.page,
-        y_start     = region.y_start,
-        y_end       = region.y_end,
-        markdown    = result["markdown"],
-        confidence  = result["confidence"],
-        note        = result["note"],
-    )
+def _merge_bboxes(bboxes: list[PageBBox]) -> list[PageBBox]:
+    """Une bboxes que se sobrepõem na vertical. Como todas ocupam a largura da página,
+    duplicadas e tabelas lado a lado repetiriam o mesmo conteúdo."""
+    merged: list[PageBBox] = []
+    for box in sorted(bboxes, key=lambda b: (b.page, b.y_start)):
+        last = merged[-1] if merged else None
+        if last and last.page == box.page and box.y_start < last.y_end - 2:
+            last.y_end = max(last.y_end, box.y_end)
+        else:
+            merged.append(PageBBox(box.page, box.x_start, box.x_end, box.y_start, box.y_end))
+    return merged
 
 
-def _demote_to_prose(region: LineRegion | TableRegion) -> LineRegion:
-    """Rebaixa qualquer região para LineRegion prose."""
-    lines = region.lines if isinstance(region, LineRegion) else []
+def _table_at(line: TextLine, tables: list[TableRegion]) -> int | None:
+    center = sum((a.y0 + a.y1) / 2 for a in line.atoms) / len(line.atoms)
+    for i, table in enumerate(tables):
+        if table.page == line.page and table.y_start <= center <= table.y_end:
+            return i
+    return None
+
+
+def _prose(lines: list[TextLine]) -> LineRegion:
     return LineRegion(
         region_type = "prose",
         lines       = lines,
-        page        = region.page,
-        y_start     = region.y_start,
-        y_end       = region.y_end,
-        page_spans  = None,
+        page        = lines[0].page,
+        y_start     = lines[0].y,
+        y_end       = lines[-1].y,
     )
 
 
 # ── função principal ───────────────────────────────────────────────────────────
 
 def enrich_line_regions(
-    regions:      list[LineRegion | TableRegion],
-    pdf_path:     str,
+    regions:   list[LineRegion],
+    pdf_path:  str,
+    is_title:  Callable[[str, int], bool] = lambda text, page: False,
 ) -> list[LineRegion | TableRegion]:
     """
-    Enriquece regiões detectadas usando o pdfplumber como fonte de verdade
-    para detecção e extração de tabelas.
+    Extrai TODAS as tabelas que o pdfplumber detecta e as coloca na ordem de leitura.
 
-    Regras por tipo de entrada:
-      - "prose"     → passa direto, nunca tocado
-      - "uncertain" → intersecta bbox → TableRegion; senão → prose
-      - "table"     → intersecta bbox → TableRegion; senão → prose (falso positivo)
-      - TableRegion → revalida; sem intersecção ou extração falha → prose
-
-    Args:
-        regions:      lista ordenada por y_start (ordem de leitura)
-        pdf_path:     mesmo caminho usado pelo fitz
-        page_heights: dict[page_index, height] extraído do fitz
-
-    Returns:
-        lista na mesma ordem com regiões promovidas ou rebaixadas
+    Cada linha vai para a tabela cuja bbox a contém; as demais continuam como texto.
+    Nada é descartado: se a extração de uma bbox falhar, as linhas dela viram texto.
+    Linhas de título nunca entram em tabela (é o título que abre a seção).
     """
-    result: list[LineRegion | TableRegion] = []
-
-    page_heights = {}
-    if isinstance(regions, LineRegion):
-        page_heights = regions.get_page_heights
-
     with pdfplumber.open(pdf_path) as plumber_pdf:
-        detected = _detect_tables_plumber(plumber_pdf, page_heights) # type: ignore
-
-        for region in regions:
-            # prosa nunca é tocada
-            if isinstance(region, LineRegion) and region.region_type == "prose":
-                result.append(region)
+        tables: list[TableRegion] = []
+        for bbox in _merge_bboxes(_detect_tables_plumber(plumber_pdf, {})):
+            extracted = _extract_table_from_bbox(plumber_pdf, bbox)
+            if extracted is None:
                 continue
+            tables.append(TableRegion(
+                region_type = "table",
+                page_spans  = [bbox],
+                page        = bbox.page,
+                y_start     = bbox.y_start,
+                y_end       = bbox.y_end,
+                **extracted,
+            ))
 
-            bbox = _find_intersecting_bbox(region, detected)
-
-            if bbox is None:
-                # sem intersecção → falso positivo, rebaixa para prosa
-                result.append(_demote_to_prose(region))
+    result: list[LineRegion | TableRegion] = []
+    emitted: set[int] = set()
+    for region in regions:
+        pending: list[TextLine] = []
+        for line in region.lines:
+            index = None if is_title(line.text.strip(), line.page) else _table_at(line, tables)
+            if index is None:
+                pending.append(line)
                 continue
-
-            promoted = _promote_to_table(region, bbox, plumber_pdf)
-
-            if promoted is None:
-                # intersectou mas extração falhou → rebaixa
-                result.append(_demote_to_prose(region))
-                continue
-
-            result.append(promoted)
-
+            if pending:
+                result.append(_prose(pending))
+                pending = []
+            if index not in emitted:
+                emitted.add(index)
+                result.append(tables[index])
+        if pending:
+            result.append(_prose(pending))
     return result
 
 

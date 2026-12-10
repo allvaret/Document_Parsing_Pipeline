@@ -73,28 +73,6 @@ class TableRegion:
 
 
 
-def _build_page_spans(lines: list[TextLine]) -> list[PageBBox]:
-    """
-    Agrupa linhas por página e calcula bbox de cada grupo.
-    Chamado apenas quando region_type == "table".
-    """
-    groups: dict[int, list[TextLine]] = {}
-    for line in lines:
-        groups.setdefault(line.page, []).append(line)
-
-    spans = []
-    for page, page_lines in sorted(groups.items()):
-        atoms = [atom for line in page_lines for atom in line.atoms]
-        spans.append(PageBBox(
-            page    = page,
-            x_start = min(a.x0 for a in atoms),
-            x_end   = max(a.x1 for a in atoms),
-            y_start = page_lines[0].y,
-            y_end   = page_lines[-1].y,
-        ))
-    return spans
-
-
 def has_column_alignment(
     lines: List[TextLine],
     x_tolerance: float = 5.0,
@@ -191,7 +169,9 @@ def is_footer_region(region: LineRegion | TableRegion, page_height: float) -> bo
         # ou simplesmente nunca descartamos tabelas no rodapé aqui
         return False  # deixa a remoção de tabelas espúrias para depois
 
-    return (region.y_start / page_height) > 0.85 and len(region.lines) <= 5
+    # Só texto corrido: um bloco alinhado no pé da página pode ser o fim de uma tabela.
+    return (region.region_type == "prose"
+            and (region.y_start / page_height) > 0.85 and len(region.lines) <= 5)
 
 
 def title_matcher(candidates):
@@ -243,26 +223,14 @@ def detect_regions(
         # if rtype == "table" and len(region_lines) < min_table_lines:
         #     rtype = "prose"
 
-        if rtype == "uncertain":
-            page_spans = _build_page_spans(region_lines)
-            regions.append(TableRegion(
-                region_type= 'uncertain',
-                page       = region_lines[0].page,
-                y_start    = region_lines[0].y,
-                y_end      = region_lines[-1].y,
-                markdown   = "",          # preenchido pelo extrator depois
-                page_spans = page_spans,
-                confidence='low'
-            ))
-        else:
-            regions.append(LineRegion(
-                region_type = rtype,
-                lines       = region_lines,
-                page        = region_lines[0].page,
-                y_start     = region_lines[0].y,
-                y_end       = region_lines[-1].y,
-                page_spans  = None,
-            ))
+        # "uncertain" guarda as linhas: quem decide o que é tabela é o enriquecimento.
+        regions.append(LineRegion(
+            region_type = rtype,
+            lines       = region_lines,
+            page        = region_lines[0].page,
+            y_start     = region_lines[0].y,
+            y_end       = region_lines[-1].y,
+        ))
 
     titulo_aberto = eh_titulo(lines[0].text, lines[0].page)   # a linha anterior abriu região de título
     if titulo_aberto:
