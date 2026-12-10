@@ -96,3 +96,9 @@ def test_periodo_do_metadata_so_vem_da_capa():
     assert build_document_payload([capa, fim], "x.pdf")["metadata"]["period"] is None
     capa2 = DocumentSection("Resultados 2T26", 0, ["texto"])
     assert build_document_payload([capa2, fim], "x.pdf")["metadata"]["period"] == "2T26"
+
+
+def test_regiao_nao_atravessa_pagina():
+    atoms = [atom("Linha de texto corrido", 0, 760), atom("Linha de texto corrido", 1, 40)]
+    regioes = detect_regions(group_atoms_into_lines(atoms), [])
+    assert all(r.y_end >= r.y_start for r in regioes)

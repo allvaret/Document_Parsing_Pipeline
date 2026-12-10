@@ -282,7 +282,9 @@ def detect_regions(
 
         # O título fica numa região só dele. Se a tabela vier colada (sem gap), a região
         # do título era votada como tabela e `build_sections` nunca abria a seção.
-        if large_gap or title_changed or titulo_aberto:
+        # Região nunca atravessa página: o y reinicia no topo (o fim ficava "antes" do
+        # início e nenhuma bbox de tabela casava com ela).
+        if curr.page != prev.page or large_gap or title_changed or titulo_aberto:
             titulo_aberto = title_changed
             flush(current_lines, current_type)
             current_lines = [curr]
