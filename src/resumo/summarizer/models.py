@@ -44,6 +44,8 @@ class ContentItem:
     confidence: Confidence
     text: Optional[str] = None       # presente quando type == TEXT
     markdown: Optional[str] = None   # presente quando type == TABLE
+    page: Optional[int] = None       # página da tabela (do payload)
+    unit: Optional[str] = None       # unidade da tabela ("R$ milhões"), quando o parser achou
 
 
 @dataclass(frozen=True)
@@ -63,6 +65,11 @@ class Section:
     def tables(self) -> list[str]:
         """Retorna todos os markdowns de tabelas da seção."""
         return [c.markdown for c in self.content if c.type == ContentType.TABLE and c.markdown]
+
+    @property
+    def table_items(self) -> list[ContentItem]:
+        """Itens de tabela, com a página e a unidade de cada uma."""
+        return [c for c in self.content if c.type == ContentType.TABLE and c.markdown]
 
     @property
     def corpus(self) -> str:
@@ -131,6 +138,8 @@ class Indicator:
     variacao: Optional[str] = None
     periodo: Optional[str] = None
     source_section: Optional[int] = None  # índice da seção de origem
+    page: Optional[int] = None            # página de origem (da tabela, quando veio de uma)
+    unit: Optional[str] = None            # "R$ milhões", quando a tabela informa
 
 
 @dataclass

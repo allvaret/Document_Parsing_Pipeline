@@ -56,7 +56,8 @@ class SummaryAssembler:
         section_scores = {
             rs.section_index: rs.relevance_score for rs in ranked_sections
         }
-        indicators = IndicatorExtractor.extract(doc.sections, section_scores)
+        indicators = IndicatorExtractor.extract(
+            doc.sections, section_scores, period=doc.metadata.period)
 
         # 6. Construir observações
         observations = ObservationBuilder.build(doc.sections, topics, indicators)

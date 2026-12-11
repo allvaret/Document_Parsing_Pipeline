@@ -119,6 +119,8 @@ class InputValidator:
                 type=ContentType.TABLE,
                 confidence=Confidence.from_str(raw_item.get("confidence", "medium")),
                 markdown=markdown,
+                page=_optional_int(raw_item.get("page")),
+                unit=_clean_str(raw_item.get("unit")),
             )
         else:
             return None
@@ -134,6 +136,10 @@ class InputValidator:
             period=_clean_str(raw_meta.get("period")),
             report_type=_clean_str(raw_meta.get("report_type")),
         )
+
+
+def _optional_int(value) -> int | None:
+    return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
 
 def _clean_str(value) -> str | None:

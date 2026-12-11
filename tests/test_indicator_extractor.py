@@ -1,0 +1,74 @@
+from resumo.summarizer.indicator_extractor import IndicatorExtractor
+from resumo.summarizer.models import Confidence, ContentItem, ContentType, Section
+
+
+def _section(*tables, title="Resultados", page=0):
+    items = tuple(ContentItem(ContentType.TABLE, Confidence.HIGH, markdown=md, page=pg, unit="R$ milhões")
+                  for md, pg in tables)
+    return Section(title, page, Confidence.HIGH, items)
+
+
+def _extract(*tables, period="3T26", title="Resultados"):
+    sections = (_section(*tables, title=title),)
+    return {i.nome: i for i in IndicatorExtractor.extract(sections, period=period)}
+
+
+QUARTER = """| R$ milhões | 3T26 | 3T25 | Δ a/a | 2T26 | Δ t/t | 9M26 | 9M25 | Δ a/a |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Receita líquida | 10.599 | 10.420 | 2% | 10.498 | 1% | 30.355 | 27.343 | 11% |
+| EBITDA ajustado | 3.327 | 4.369 | -24% | 3.676 | -9% | 10.833 | 10.870 | 0% |
+| Dívida bruta / UDM EBITDA ajustado (x) | 1,2 | 1,3 | -8% | 1,2 | 0% | 1,2 | 1,3 | 0% |
+| ROE sobre PL médio (%)1 | 20,7% | 18,2% | 2,4 p.p. | 19,0% | 1,7 p.p. | 21,0% | 18,0% | 3,0 p.p. |"""
+
+
+def test_valor_da_coluna_do_periodo_e_variacao_anual():
+    got = _extract((QUARTER, 4))
+    assert (got["EBITDA"].valor, got["EBITDA"].variacao, got["EBITDA"].periodo) == ("3.327", "-24%", "3T26")
+    assert got["EBITDA"].page == 4 and got["EBITDA"].unit == "R$ milhões"
+
+
+def test_indice_nao_vira_ebitda():
+    assert _extract((QUARTER, 0))["EBITDA"].valor == "3.327"
+
+
+def test_percentual_valor_em_percentual_variacao_em_pontos():
+    roe = _extract((QUARTER, 0))["ROE"]
+    assert (roe.valor, roe.variacao) == ("20,7%", "2,4 p.p.")
+
+
+def test_periodo_acumulado_escolhe_o_trimestre():
+    assert _extract((QUARTER, 0), period="9M26")["Receita Total"].valor == "10.599"
+
+
+def test_variacao_entre_parenteses_vira_negativa():
+    md = """| R$ milhões | 3T26 | 2T26 | 3T26 X 2T26 | Variação (%) 3T26 X 3T25 |
+| --- | --- | --- | --- | --- |
+| Lucro líquido - Acionistas Petrobras | 39.750 | 52.445 | (24,2) | 21,5 |"""
+    ll = _extract((md, 0))["Lucro Líquido"]
+    assert (ll.valor, ll.variacao) == ("39.750", "21,5")          # a/a preferida a t/t
+
+
+def test_tabela_de_outro_periodo_e_rejeitada():
+    md = "| R$ milhões | 9M25 | 9M24 |\n| --- | --- | --- |\n| EBITDA | 1.000 | 900 |"
+    assert "EBITDA" not in _extract((md, 0))
+
+
+def test_tabela_com_o_periodo_vence_tabela_sem_cabecalho_mesmo_em_pagina_posterior():
+    no_header = "|  |  |  |\n| --- | --- | --- |\n| EBITDA Ajustado | 1.856 | 1.962 |"
+    got = _extract((no_header, 2), (QUARTER, 30))
+    assert got["EBITDA"].valor == "3.327"
+
+
+def test_sem_cabecalho_valor_e_primeira_celula_e_variacao_so_percentual():
+    md = "|  |  |  |\n| --- | --- | --- |\n| Patrimônio Líquido | 505.631 | 417.587 |"
+    pl = _extract((md, 0))["Patrimônio Líquido"]
+    assert (pl.valor, pl.variacao, pl.periodo) == ("505.631", None, None)
+
+
+def test_secao_de_segmento_nao_vale_como_empresa():
+    assert _extract((QUARTER, 0), title="Resultados por segmento de negócio") == {}
+
+
+def test_desempate_pagina_mais_cedo():
+    later = QUARTER.replace("3.327", "999")
+    assert _extract((later, 9), (QUARTER, 3))["EBITDA"].valor == "3.327"
