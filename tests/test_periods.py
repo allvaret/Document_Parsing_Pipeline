@@ -1,6 +1,6 @@
 import pytest
 
-from resumo.summarizer.periods import Period, find_periods, parse_period
+from resumo.periods import Period, find_periods, parse_period
 
 
 @pytest.mark.parametrize("text,expected", [

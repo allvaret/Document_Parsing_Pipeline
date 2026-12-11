@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from .periods import Period, find_periods
+from resumo.periods import Period, find_periods
 
 _P = r"(?:\d{1,2}[TtQqMmSs]\d{2,4}|(?:jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-zç]*[./\- ]\d{2,4})"
 _PAIR = re.compile(rf"({_P})\s*(?:x|X|/|vs\.?|×)\s*({_P})", re.IGNORECASE)

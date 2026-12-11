@@ -1,12 +1,14 @@
 from __future__ import annotations
 import re
+from collections import Counter
 from typing import Callable
 
 import pdfplumber
 
 from resumo.extractor.group_text_line import TextLine
 from resumo.extractor.section.detect_region_text import LineRegion, PageBBox, TableRegion
-from resumo.extractor.section.table_grid import build_grid
+from resumo.extractor.section.table_grid import _group_lines, build_grid, _is_value, _YEAR_RE, _FOOTNOTE_RE
+from resumo.periods import find_periods
 from resumo.extractor.section.table_unit import detect_unit
 
 
@@ -104,6 +106,101 @@ def _rows_to_markdown(rows: list[list[str | None]]) -> str:
     return "\n".join(lines)
 
 
+# ── cabeçalho acima da área detectada e tabelas sem bordas ──────────────────────
+
+_MAX_HEADER_LINES = 3
+_HEADER_GAP = 14          # pontos: distância máxima entre linhas do cabeçalho e a tabela
+_MIN_RUN = 3              # linhas numéricas seguidas para considerar tabela sem bordas
+_RUN_GAP = 28             # pontos entre linhas de uma mesma tabela
+_SYMBOLS = re.compile(r"^[\W_ΔΔ∆%]+$")
+
+
+def _extend_to_header(page, y_start: float) -> float:
+    """Sobe `y_start` para incluir as linhas de cabeçalho logo acima da tabela.
+
+    O pdfplumber só enxerga a grade desenhada; o cabeçalho ("3T26  3T25  Var. A/A")
+    costuma ficar de fora e a tabela chegava sem os períodos das colunas. Vale a linha
+    colada na tabela que cita um período; "∆ ∆ ∆" acima de um cabeçalho também entra."""
+    if y_start <= 1:
+        return y_start
+    lines = _group_lines([w for w in page.extract_words() if w["bottom"] <= y_start + 2])
+    top, extended, took_period = y_start, y_start, False
+    for line_top in sorted(lines, reverse=True)[:_MAX_HEADER_LINES]:
+        words = lines[line_top]
+        bottom = max(w["bottom"] for w in words)
+        if top - bottom > _HEADER_GAP:
+            break
+        text = " ".join(w["text"] for w in words)
+        has_period = bool(find_periods(text))
+        if not has_period and not (took_period and _SYMBOLS.match(text.replace(" ", ""))):
+            break
+        took_period = took_period or has_period
+        top = extended = min(w["top"] for w in words)
+    return extended if took_period else y_start
+
+
+def _numeric_tokens(text: str) -> int:
+    return sum(1 for token in text.split()
+               if re.match(r"^(?:R\$|US\$)?[(+\-−–]*\d[\d.,]*\)?%?$", token)
+               and not _YEAR_RE.match(token) and not _FOOTNOTE_RE.match(token))
+
+
+def _borderless_runs(regions: list[LineRegion], tables: list[TableRegion],
+                     is_title: Callable[[str, int], bool]) -> list[list[TextLine]]:
+    """Trechos de 3+ linhas seguidas com 2+ números cada, fora de qualquer tabela detectada:
+    a tabela-resumo sem bordas (cabeçalho e linhas só alinhados) que o pdfplumber não vê."""
+    runs: list[list[TextLine]] = []
+    current: list[TextLine] = []
+
+    def close() -> None:
+        if len(current) >= _MIN_RUN:
+            runs.append(list(current))
+        current.clear()
+
+    for region in regions:
+        for line in region.lines:
+            if is_title(line.text.strip(), line.page) or _table_at(line, tables) is not None:
+                close()
+                continue
+            if current and (line.page != current[-1].page
+                            or line.atoms[0].y0 - current[-1].atoms[0].y0 > _RUN_GAP):
+                close()
+            if _numeric_tokens(line.text) >= 2:
+                current.append(line)
+            else:
+                close()
+    close()
+    return runs
+
+
+_NUMBER = re.compile(r"\d[\d.,]*\d|\d")
+
+
+def _keeps_numbers(run: list[TextLine], markdown: str) -> bool:
+    """A tabela sem bordas só vale se carregar TODOS os números das linhas de origem.
+    Em PDFs de texto com letras espaçadas ("1 .9 9 8") o pdfplumber quebra os números em
+    palavras e a grade os picota: nesse caso o trecho continua como texto."""
+    source = Counter(n for line in run for n in _NUMBER.findall(line.text))
+    return not (source - Counter(_NUMBER.findall(markdown)))
+
+
+def _borderless_tables(plumber_pdf, regions, tables, is_title) -> list[TableRegion]:
+    found: list[TableRegion] = []
+    for run in _borderless_runs(regions, tables, is_title):
+        page_index = run[0].page
+        page = plumber_pdf.pages[page_index]
+        y0 = max(min(a.y0 for ln in run for a in ln.atoms) - 1, 0)
+        y1 = min(max(a.y1 for ln in run for a in ln.atoms) + 1, page.height)
+        bbox = PageBBox(page_index, 0, page.width, _extend_to_header(page, y0), y1)
+        extracted = _extract_table_from_bbox(plumber_pdf, bbox)
+        if extracted is None or not _keeps_numbers(run, extracted["markdown"]):
+            continue
+        found.append(TableRegion(
+            region_type="table", page_spans=[bbox], page=page_index,
+            y_start=bbox.y_start, y_end=bbox.y_end, **extracted))
+    return found
+
+
 # ── enriquecimento ─────────────────────────────────────────────────────────────
 
 def _merge_bboxes(bboxes: list[PageBBox]) -> list[PageBBox]:
@@ -154,6 +251,7 @@ def enrich_line_regions(
     with pdfplumber.open(pdf_path) as plumber_pdf:
         tables: list[TableRegion] = []
         for bbox in _merge_bboxes(_detect_tables_plumber(plumber_pdf, {})):
+            bbox.y_start = _extend_to_header(plumber_pdf.pages[bbox.page], bbox.y_start)
             extracted = _extract_table_from_bbox(plumber_pdf, bbox)
             if extracted is None:
                 continue
@@ -165,6 +263,7 @@ def enrich_line_regions(
                 y_end       = bbox.y_end,
                 **extracted,
             ))
+        tables += _borderless_tables(plumber_pdf, regions, tables, is_title)
 
     result: list[LineRegion | TableRegion] = []
     emitted: set[int] = set()

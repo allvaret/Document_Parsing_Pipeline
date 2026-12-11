@@ -34,3 +34,16 @@ def test_frases_com_numeros_continuam_como_texto():
     )
 
     assert build_grid(words) is None
+
+
+def test_sinal_solto_volta_ao_numero_e_nao_cria_coluna():
+    """"- 1 p.p." tinha o sinal como coluna e deslocava o cabeçalho das variações."""
+    words = (
+        _linha(10, ("R$", 10, 20), ("3T26", 150, 170), ("∆", 250, 258), ("3T25", 255, 275))
+        + _linha(30, ("Margem", 10, 50), ("33%", 150, 170), ("-", 252, 256), ("5", 258, 263), ("p.p.", 265, 280))
+        + _linha(50, ("Receita", 10, 50), ("5.566", 150, 175), ("8", 262, 267), ("%", 268, 274))
+        + _linha(70, ("Lucro", 10, 50), ("393", 150, 170), ("-18", 255, 270), ("%", 271, 277))
+    )
+    grid = build_grid(words)
+    assert grid[1] == ["Margem", "33%", "-5 p.p."]
+    assert all(len(row) == 3 for row in grid)

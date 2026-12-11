@@ -32,7 +32,29 @@ def _group_lines(words: list[dict]) -> dict[float, list[dict]]:
         if top is None or w["top"] - top > _LINE_TOLERANCE:
             top = w["top"]
         lines.setdefault(top, []).append(w)
-    return {t: _attach_units(sorted(ws, key=lambda w: w["x0"])) for t, ws in lines.items()}
+    return {t: _attach_signs(_attach_units(sorted(ws, key=lambda w: w["x0"])))
+            for t, ws in lines.items()}
+
+
+_SIGNS = {"-", "−", "–", "+"}
+
+
+def _attach_signs(words: list[dict]) -> list[dict]:
+    """"- 1 p.p." é um valor só: o sinal solto volta para o número à direita. Sem isso o
+    sinal virava uma coluna própria e deslocava o cabeçalho das variações."""
+    joined: list[dict] = []
+    i = 0
+    while i < len(words):
+        w = words[i]
+        nxt = words[i + 1] if i + 1 < len(words) else None
+        if (nxt and w["text"] in _SIGNS and nxt["text"][:1].isdigit() and _is_value(nxt)
+                and nxt["x0"] - w["x1"] <= w["bottom"] - w["top"]):
+            joined.append({**nxt, "text": w["text"] + nxt["text"], "x0": w["x0"]})
+            i += 2
+        else:
+            joined.append(w)
+            i += 1
+    return joined
 
 
 def _attach_units(words: list[dict]) -> list[dict]:

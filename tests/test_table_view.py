@@ -1,4 +1,4 @@
-from resumo.summarizer.periods import Period
+from resumo.periods import Period
 from resumo.summarizer.table_view import build_view, cell_kind, clean_label
 
 Q3, Q2, Q3_25 = Period(2026, 3, 3), Period(2026, 2, 3), Period(2025, 3, 3)

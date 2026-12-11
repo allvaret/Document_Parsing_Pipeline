@@ -15,7 +15,7 @@ from .config import (
 )
 from .metric_labels import MetricSpec, match_metric
 from .models import Indicator, Section
-from .periods import Period, parse_period
+from resumo.periods import Period, parse_period
 from .table_view import Column, TableView, build_view, cell_kind
 
 
