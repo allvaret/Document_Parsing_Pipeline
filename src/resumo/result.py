@@ -26,12 +26,15 @@ from resumo.LLM.summarize_pipeline import SummaryMode
 # v2: o header do resumo heurístico passa a levar a empresa/período IDENTIFICADOS (antes
 # levava o que a capa achou, ex. "Teleconferência"); sobe para regerar o que já está gravado.
 # v3: o parser passa a entregar todas as tabelas e o texto que antes se perdia.
-HEURISTIC_VERSION = "heuristic-v3"
+# v4: extrator lê a coluna do período (rótulo ancorado, % tipado, período inferido), tabelas sem
+# bordas e cabeçalhos entram no parser, e as páginas passam a base 1.
+HEURISTIC_VERSION = "heuristic-v4"
 HEURISTIC_MODEL = "heuristic"    # `model` do summary heurístico (não há modelo)
 # Suba a versão sempre que mudar o texto enviado ao LLM (prompts.py ou a serialização).
 # v2: seções em JSON compacto (sem indentação).
 # v3: o conteúdo das seções mudou (parser).
-PROMPT_VERSION = "prompt-v3"
+# v4: o parser entrega tabelas sem bordas e cabeçalhos que antes viravam texto; páginas em base 1.
+PROMPT_VERSION = "prompt-v4"
 
 
 class ReportType(str, Enum):
