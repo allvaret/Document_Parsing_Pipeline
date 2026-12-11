@@ -22,8 +22,8 @@ from resumo.summarizer.assembler import SummaryAssembler
 ROOT = Path(__file__).resolve().parents[1]
 PDFS = sorted(p for p in (ROOT / "assets").rglob("*.pdf") if p.is_file())
 
-# Medido antes da fase C do extrator.
-MAX_VIOLATIONS = 14
+# Zerado na fase C do extrator; qualquer violação nova é regressão.
+MAX_VIOLATIONS = 0
 
 PERCENT_METRICS = {"Margem Líquida", "ROE", "ROAE", "Índice de Basileia",
                    "Índice de Eficiência", "Índice de Remuneração"}
