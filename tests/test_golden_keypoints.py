@@ -4,7 +4,7 @@
 independentemente do pipeline. Métrica errada NÃO falha o teste: ele imprime a
 tabela e só falha se a taxa cair abaixo de GOLDEN_MIN_ACCURACY.
 
-Só o VALOR entra na taxa; a variação é informativa. Métricas `ambiguous` e
+Só o VALOR entra na taxa; a variação e a página (base 1) são informativas, com piso próprio. Métricas `ambiguous` e
 métricas extraídas que não estão no golden ("extra") ficam fora.
 """
 
@@ -24,7 +24,8 @@ GOLDEN = json.loads(
 )
 
 # Taxa medida na criação do golden set. Só sobe, junto com as correções do extrator.
-GOLDEN_MIN_ACCURACY = 19 / 22
+GOLDEN_MIN_ACCURACY = 22 / 22
+GOLDEN_MIN_PAGES = 1.0
 
 pytestmark = pytest.mark.integration
 
@@ -71,7 +72,7 @@ def test_taxa_de_acerto(ticker_map, capsys):
     from resumo.pipeline import process_document
 
     lines: list[str] = []
-    total = hits = var_total = var_hits = 0
+    total = hits = var_total = var_hits = page_hits = 0
 
     for name, entry in present.items():
         result, _ = process_document(
@@ -99,6 +100,7 @@ def test_taxa_de_acerto(ticker_map, capsys):
                 if expected["variation_text"]:
                     var_total += 1
                     var_hits += _normalize(variation) == _normalize(expected["variation_text"])
+                page_hits += bool(keypoint) and keypoint.page == expected["page"]
 
             lines.append(
                 f"  {status:<8} {expected['metric']:<22} "
@@ -115,6 +117,7 @@ def test_taxa_de_acerto(ticker_map, capsys):
     accuracy = hits / total
     lines.append(f"\nvalor:    {hits}/{total} = {accuracy:.1%}")
     lines.append(f"variação: {var_hits}/{var_total} (informativa)")
+    lines.append(f"página:   {page_hits}/{total} (base 1)")
     with capsys.disabled():
         print("\n".join(lines))
 
@@ -122,3 +125,4 @@ def test_taxa_de_acerto(ticker_map, capsys):
     if len(present) < len(GOLDEN):
         pytest.skip(f"só {len(present)}/{len(GOLDEN)} PDFs: limite não aplicado")
     assert accuracy >= GOLDEN_MIN_ACCURACY - 1e-9
+    assert page_hits / total >= GOLDEN_MIN_PAGES - 1e-9

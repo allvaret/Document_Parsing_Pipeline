@@ -123,3 +123,16 @@ def clean_label(label: str) -> str:
     text = re.sub(r"\s*\(%\)", "", label.strip())
     text = _FOOTNOTE.sub("", text)
     return re.sub(r"\s+", " ", text).strip(" :")
+
+
+def infer_period(views: list[TableView]) -> Period | None:
+    """Período do relatório quando a capa não o informa: o trimestre mais recente que
+    aparece em colunas de ao menos duas tabelas (um período citado numa tabela só pode ser
+    projeção ou acaso). Sem isso, cada tabela valeria pela sua primeira coluna, que em
+    balanços datados ("Set/25  Jun/26  Set/26") é a mais antiga."""
+    seen: dict[Period, int] = {}
+    for view in views:
+        for period in {c.period.quarterly for c in view.columns if c.kind == "value" and c.period}:
+            seen[period] = seen.get(period, 0) + 1
+    repeated = [p for p, count in seen.items() if count >= 2]
+    return max(repeated, key=lambda p: (p.year, p.quarter)) if repeated else None

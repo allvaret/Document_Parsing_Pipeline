@@ -72,3 +72,26 @@ def test_secao_de_segmento_nao_vale_como_empresa():
 def test_desempate_pagina_mais_cedo():
     later = QUARTER.replace("3.327", "999")
     assert _extract((later, 9), (QUARTER, 3))["EBITDA"].valor == "3.327"
+
+
+def test_periodo_inferido_dos_cabecalhos_quando_a_capa_nao_informa():
+    """Balanço datado traz o período mais antigo na primeira coluna ('Set/25 Jun/26 Set/26')."""
+    dated = """| R$ mil | Set/25 | Jun/26 | Set/26 | s/Set/25 | s/Jun/26 |
+| --- | --- | --- | --- | --- | --- |
+| Patrimônio líquido | 7.034.695 | 6.796.380 | 7.712.911 | 9,6 | 13,5 |"""
+    summary = """| R$ milhões | 3T26 | 3T25 | Var. A/A % |
+| --- | --- | --- | --- |
+| Receita líquida | 123,3 | 133,3 | -7,5% |"""
+    got = _extract((dated, 5), (summary, 1), period=None)
+    assert got["Patrimônio Líquido"].valor == "7.712.911" and got["Receita Total"].periodo == "3T26"
+
+
+def test_texto_so_entra_quando_nenhuma_tabela_trouxe_a_metrica():
+    section = Section("Resultado", 0, Confidence.HIGH, (
+        ContentItem(ContentType.TEXT, Confidence.HIGH,
+                    text="O lucro líquido totalizou US$ 1,3 bilhão, 54% menor a/a. O EBITDA ajustado foi de R$ 9 bilhões."),
+        ContentItem(ContentType.TABLE, Confidence.HIGH, markdown=QUARTER, page=1),
+    ))
+    got = {i.nome: i for i in IndicatorExtractor.extract((section,), period="3T26")}
+    assert got["EBITDA"].valor == "3.327"                                  # tabela vence o texto
+    assert (got["Lucro Líquido"].valor, got["Lucro Líquido"].variacao) == ("US$ 1,3 bilhão", "-54%")

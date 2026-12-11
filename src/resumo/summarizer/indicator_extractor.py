@@ -7,16 +7,11 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from .config import (
-    BR_NUMBER_PATTERN,
-    CURRENCY_PATTERN,
-    INDICATOR_PATTERNS,
-    PERCENTAGE_PATTERN,
-)
 from .metric_labels import MetricSpec, match_metric
-from .models import Indicator, Section
+from .models import ContentItem, Indicator, Section
 from resumo.periods import Period, parse_period
-from .table_view import Column, TableView, build_view, cell_kind
+from .text_metrics import find_in_text
+from .table_view import Column, TableView, build_view, cell_kind, infer_period
 
 
 # Seção de resultado POR segmento: "Lucro operacional" ali é o do segmento, não o consolidado.
@@ -56,35 +51,44 @@ class IndicatorExtractor:
                     de período de cada tabela.
         """
         section_scores = section_scores or {}
-        target = parse_period(period)
 
-        candidates: list[_Candidate] = []
-        order = 0
+        views: list[tuple[int, Section, ContentItem, TableView]] = []
         for sec_idx, section in enumerate(sections):
             if _SEGMENT_TITLE.search(section.title):
                 continue          # dado de um segmento não é o da empresa (E&P, Refino...)
             for item in section.table_items:
                 view = build_view(item.markdown)
-                if view is None:
+                if view is not None:
+                    views.append((sec_idx, section, item, view))
+
+        target = parse_period(period) or infer_period([v for *_, v in views])
+
+        candidates: list[_Candidate] = []
+        order = 0
+        for sec_idx, section, item, view in views:
+            for row in view.rows:
+                order += 1
+                found = IndicatorExtractor._candidate_from_row(
+                    view, row, target, sec_idx, item.page, item.unit)
+                if found is None:
                     continue
-                for row in view.rows:
-                    order += 1
-                    found = IndicatorExtractor._candidate_from_row(
-                        view, row, target, sec_idx, item.page, item.unit)
-                    if found is None:
-                        continue
-                    ind, rank, tier = found
-                    page = item.page if item.page is not None else section.page
-                    candidates.append(_Candidate(
-                        ind, (rank, tier, page, -section_scores.get(sec_idx, 0.0), order)))
+                ind, rank, tier = found
+                page = item.page if item.page is not None else section.page
+                candidates.append(_Candidate(
+                    ind, (rank, tier, page, -section_scores.get(sec_idx, 0.0), order)))
 
         found_names = {c.indicator.nome for c in candidates}
         for sec_idx, section in enumerate(sections):
+            if _SEGMENT_TITLE.search(section.title):
+                continue
             for text in section.texts:
-                for ind in IndicatorExtractor._extract_from_text(text, sec_idx, found_names):
+                for name, value, variation in find_in_text(text, found_names):
                     order += 1
                     candidates.append(_Candidate(
-                        ind, (9, 0, section.page, -section_scores.get(sec_idx, 0.0), order)))
+                        Indicator(nome=name, valor=value, variacao=variation,
+                                  source_section=sec_idx, page=section.page),
+                        (9, 0, section.page, -section_scores.get(sec_idx, 0.0), order)))
+                    found_names.add(name)
 
         best: dict[str, _Candidate] = {}
         for cand in candidates:
@@ -210,76 +214,3 @@ class IndicatorExtractor:
         if text.startswith("(") and text.endswith(")"):
             text = "-" + text[1:-1]
         return text
-
-    @staticmethod
-    def _extract_from_text(
-        text: str,
-        section_index: int,
-        already_found: set[str],
-    ) -> list[Indicator]:
-        """
-        Extrai indicadores de texto livre (complementar à extração de tabelas).
-
-        Busca pattern do indicador seguido de valor monetário ou percentual.
-        """
-        indicators: list[Indicator] = []
-
-        for ind_name, pattern in INDICATOR_PATTERNS.items():
-            if ind_name in already_found:
-                continue
-
-            match = re.search(pattern, text, re.IGNORECASE)
-            if not match:
-                continue
-
-            # Buscar valor próximo ao match (até 80 chars depois)
-            after_match = text[match.end():match.end() + 80]
-
-            # Tentar valor monetário primeiro
-            currency_match = re.search(CURRENCY_PATTERN, after_match)
-            if currency_match:
-                indicators.append(
-                    Indicator(
-                        nome=ind_name,
-                        valor=currency_match.group(0).strip(),
-                        variacao=IndicatorExtractor._find_nearby_variation(after_match),
-                        source_section=section_index,
-                    )
-                )
-                already_found.add(ind_name)
-                continue
-
-            # Tentar valor percentual (para margens, índices)
-            pct_match = re.search(PERCENTAGE_PATTERN, after_match)
-            if pct_match:
-                indicators.append(
-                    Indicator(
-                        nome=ind_name,
-                        valor=pct_match.group(0).strip(),
-                        variacao=None,
-                        source_section=section_index,
-                    )
-                )
-                already_found.add(ind_name)
-                continue
-
-            # Tentar número BR (ex: 400,1)
-            num_match = re.search(BR_NUMBER_PATTERN, after_match)
-            if num_match:
-                indicators.append(
-                    Indicator(
-                        nome=ind_name,
-                        valor=num_match.group(0).strip(),
-                        variacao=IndicatorExtractor._find_nearby_variation(after_match),
-                        source_section=section_index,
-                    )
-                )
-                already_found.add(ind_name)
-
-        return indicators
-
-    @staticmethod
-    def _find_nearby_variation(text: str) -> str | None:
-        """Busca variação percentual próxima a um valor no texto."""
-        match = re.search(PERCENTAGE_PATTERN, text)
-        return match.group(0).strip() if match else None

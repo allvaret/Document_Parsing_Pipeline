@@ -71,7 +71,7 @@ class InputValidator:
         page = raw_sec.get("page", 0)
         if not isinstance(page, (int, float)):
             page = 0
-        page = int(page)
+        page = int(page) + 1      # o parser conta páginas desde 0; o relatório, o site e o banco, desde 1
 
         confidence = Confidence.from_str(raw_sec.get("confidence", "medium"))
 
@@ -119,7 +119,7 @@ class InputValidator:
                 type=ContentType.TABLE,
                 confidence=Confidence.from_str(raw_item.get("confidence", "medium")),
                 markdown=markdown,
-                page=_optional_int(raw_item.get("page")),
+                page=_one_based(raw_item.get("page")),
                 unit=_clean_str(raw_item.get("unit")),
             )
         else:
@@ -138,8 +138,10 @@ class InputValidator:
         )
 
 
-def _optional_int(value) -> int | None:
-    return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+def _one_based(value) -> int | None:
+    """Página 0-based do parser -> 1-based."""
+    ok = isinstance(value, (int, float)) and not isinstance(value, bool)
+    return int(value) + 1 if ok else None
 
 
 def _clean_str(value) -> str | None:
