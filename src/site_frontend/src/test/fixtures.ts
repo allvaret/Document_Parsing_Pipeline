@@ -9,6 +9,8 @@ export const heuristicSummary: Summary = {
     secoes_relevantes: [{ rank: 1, title: 'Destaques do trimestre', page: 2, description: 'Resumo dos destaques.', relevance_score: 0.9 }],
     indicadores: [],
     observacoes: { total_secoes: 12, total_tabelas: 4, total_notas_explicativas: 1, secoes_alta_confianca: 5, extras: [] },
+    holding: { marcada: false, origem: 'busca', pontos: 0, motivos: [] },
+    investidas: [],
   },
 }
 

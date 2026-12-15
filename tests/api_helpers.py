@@ -36,6 +36,8 @@ HEURISTIC_CONTENT = {
         "total_secoes": 1, "total_tabelas": 0, "total_notas_explicativas": 0,
         "secoes_alta_confianca": 1, "extras": [],
     },
+    "holding": {"marcada": False, "origem": "busca", "pontos": 0, "motivos": []},
+    "investidas": [],
 }
 
 

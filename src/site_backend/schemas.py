@@ -129,12 +129,31 @@ class HeuristicObservations(BaseModel):
     extras: list[str]
 
 
+class HeuristicHolding(BaseModel):
+    """Se o relatório é de uma holding e por quê (`origem`: manual | busca)."""
+    marcada: bool
+    origem: str
+    pontos: int
+    motivos: list[str]
+
+
+class HeuristicInvestee(BaseModel):
+    """Empresa investida e seus indicadores (hoje: a contribuição ao resultado da holding)."""
+    nome: str
+    origem: str                     # rótulo da linha do relatório de onde a lista saiu
+    indicadores: list[HeuristicIndicator]
+    participacao: Optional[float] = None   # % no total das contribuições listadas
+
+
 class HeuristicSummary(BaseModel):
     header: HeuristicHeader
     principais_assuntos: list[HeuristicTopic]
     secoes_relevantes: list[HeuristicSection]
     indicadores: list[HeuristicIndicator]
     observacoes: HeuristicObservations
+    # Ausentes em relatórios gerados antes da v5: leem como "não holding, sem investidas".
+    holding: HeuristicHolding = HeuristicHolding(marcada=False, origem="busca", pontos=0, motivos=[])
+    investidas: list[HeuristicInvestee] = []
 
 
 class SummaryOut(BaseModel):

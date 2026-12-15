@@ -28,6 +28,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Provedor de LLM (modo llm); o Gemini lê GEMINI_API_KEY")
     p.add_argument("--model", default=None, help="Modelo do provedor (modo llm); padrão do provedor")
     p.add_argument("--ticker", default=None, help="Ticker conhecido, ex.: BBSE3")
+    p.add_argument("--holding", action=argparse.BooleanOptionalAction, default=None,
+                   help="Marca (--holding) ou veta (--no-holding) como holding; sem a flag, "
+                        "decide data/holdings.json e a busca automática")
     p.add_argument("--out-dir", type=Path, default=Path("output"), help="Pasta de saída")
     return p
 
@@ -44,7 +47,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     try:
-        result, payload = process_document(args.pdf, args.mode, provider, args.ticker)
+        result, payload = process_document(args.pdf, args.mode, provider, args.ticker,
+                                          holding=args.holding)
     except (FileNotFoundError, LLMError) as e:
         print(f"[ERRO] {e}", file=sys.stderr)
         return 1

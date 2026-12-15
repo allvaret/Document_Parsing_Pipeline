@@ -185,6 +185,38 @@
         "title": "HeuristicHeader",
         "type": "object"
       },
+      "HeuristicHolding": {
+        "description": "Se o relatório é de uma holding e por quê (`origem`: manual | busca).",
+        "properties": {
+          "marcada": {
+            "title": "Marcada",
+            "type": "boolean"
+          },
+          "motivos": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Motivos",
+            "type": "array"
+          },
+          "origem": {
+            "title": "Origem",
+            "type": "string"
+          },
+          "pontos": {
+            "title": "Pontos",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "marcada",
+          "origem",
+          "pontos",
+          "motivos"
+        ],
+        "title": "HeuristicHolding",
+        "type": "object"
+      },
       "HeuristicIndicator": {
         "properties": {
           "nome": {
@@ -232,6 +264,44 @@
           "periodo"
         ],
         "title": "HeuristicIndicator",
+        "type": "object"
+      },
+      "HeuristicInvestee": {
+        "description": "Empresa investida e seus indicadores (hoje: a contribuição ao resultado da holding).",
+        "properties": {
+          "indicadores": {
+            "items": {
+              "$ref": "#/components/schemas/HeuristicIndicator"
+            },
+            "title": "Indicadores",
+            "type": "array"
+          },
+          "nome": {
+            "title": "Nome",
+            "type": "string"
+          },
+          "origem": {
+            "title": "Origem",
+            "type": "string"
+          },
+          "participacao": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Participacao"
+          }
+        },
+        "required": [
+          "nome",
+          "origem",
+          "indicadores"
+        ],
+        "title": "HeuristicInvestee",
         "type": "object"
       },
       "HeuristicObservations": {
@@ -308,11 +378,28 @@
           "header": {
             "$ref": "#/components/schemas/HeuristicHeader"
           },
+          "holding": {
+            "$ref": "#/components/schemas/HeuristicHolding",
+            "default": {
+              "marcada": false,
+              "motivos": [],
+              "origem": "busca",
+              "pontos": 0
+            }
+          },
           "indicadores": {
             "items": {
               "$ref": "#/components/schemas/HeuristicIndicator"
             },
             "title": "Indicadores",
+            "type": "array"
+          },
+          "investidas": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/HeuristicInvestee"
+            },
+            "title": "Investidas",
             "type": "array"
           },
           "observacoes": {

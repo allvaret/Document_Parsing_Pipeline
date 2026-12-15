@@ -54,6 +54,7 @@ def process_document(
     mode: SummaryMode,
     provider: Optional[LLMProvider] = None,
     ticker: Optional[str] = None,
+    holding: Optional[bool] = None,
 ) -> tuple[ReportResult, dict]:
     """Processa um PDF e devolve (ReportResult, payload intermediário).
 
@@ -62,6 +63,8 @@ def process_document(
       obrigatório: não há provedor padrão (modo e provedor são sempre
       explícitos). Se o LLM falhar, a exceção LLMError sobe: quem pediu
       LLM e não recebeu precisa saber, em vez de receber só o heurístico calado.
+    - holding: marca o documento como holding (True) ou veta a busca (False); None deixa
+      decidir o arquivo curado `holdings.json` pelo ticker e, depois, a busca no texto.
     """
     if mode is SummaryMode.LLM and provider is None:
         raise ValueError("mode=LLM exige um provider (LLMProvider).")
@@ -74,7 +77,7 @@ def process_document(
     payload = serialize(sections, pdf_path)
     meta = payload["metadata"]
 
-    heuristic = summarize_heuristic(payload)
+    heuristic = summarize_heuristic(payload, ticker=ticker, holding=holding)
 
     # Mesma validação que o assembler usa: source_section aponta para a mesma lista de
     # seções; a página vem da tabela (ou, no texto, da seção), já em base 1.

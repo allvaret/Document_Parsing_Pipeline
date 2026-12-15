@@ -143,6 +143,25 @@ class Indicator:
 
 
 @dataclass
+class HoldingInfo:
+    """Se o documento é de uma holding, e por quê (auditável)."""
+    marcada: bool = False
+    origem: str = "busca"            # "manual" (ticker/flag) | "busca" (sinais no texto)
+    pontos: int = 0                  # só na busca
+    motivos: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Investee:
+    """Uma empresa investida da holding e o que o relatório diz dela."""
+    nome: str
+    origem: str                      # rótulo da linha-âncora de onde saiu ("Resultado ... investidas")
+    indicadores: list[Indicator] = field(default_factory=list)
+    # % da contribuição desta investida no total das contribuições listadas (None se não calculável)
+    participacao: float | None = None
+
+
+@dataclass
 class Observations:
     """Observações e estatísticas sobre o documento."""
     total_secoes: int
@@ -160,6 +179,8 @@ class ExecutiveSummary:
     secoes_relevantes: list[RankedSection]
     indicadores: list[Indicator]
     observacoes: Observations
+    holding: HoldingInfo = field(default_factory=HoldingInfo)
+    investidas: list[Investee] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         """Serializa para dicionário JSON-compatível.
@@ -210,4 +231,23 @@ class ExecutiveSummary:
                 "secoes_alta_confianca": self.observacoes.secoes_alta_confianca,
                 "extras": self.observacoes.extras,
             },
+            "holding": {
+                "marcada": self.holding.marcada,
+                "origem": self.holding.origem,
+                "pontos": self.holding.pontos,
+                "motivos": self.holding.motivos,
+            },
+            "investidas": [
+                {
+                    "nome": inv.nome,
+                    "origem": inv.origem,
+                    "indicadores": [
+                        {"nome": i.nome, "valor": i.valor, "variacao": i.variacao,
+                         "periodo": i.periodo}
+                        for i in inv.indicadores
+                    ],
+                    "participacao": inv.participacao,
+                }
+                for inv in self.investidas
+            ],
         }
