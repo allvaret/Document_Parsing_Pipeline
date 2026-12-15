@@ -4,7 +4,9 @@ SummaryAssembler — Orquestrador do pipeline de resumo executivo.
 
 from __future__ import annotations
 
+from .holding import HoldingDetector, manual_mark
 from .indicator_extractor import IndicatorExtractor
+from .investees import find_investees
 from .metadata_extractor import MetadataExtractor
 from .models import ExecutiveSummary
 from .observation_builder import ObservationBuilder
@@ -26,6 +28,8 @@ class SummaryAssembler:
     def assemble(
         raw_input: dict,
         top_n: int | None = None,
+        ticker: str | None = None,
+        holding: bool | None = None,
     ) -> ExecutiveSummary:
         """
         Executa o pipeline completo de geração do resumo executivo.
@@ -33,6 +37,8 @@ class SummaryAssembler:
         Args:
             raw_input: Dicionário com 'sections' e opcionalmente 'metadata'.
             top_n: Número de seções relevantes a incluir (default: config.TOP_N_SECTIONS).
+            ticker: ticker já identificado; consulta o arquivo de holdings curadas.
+            holding: marcação explícita (True/False) que vence o arquivo e a busca.
 
         Returns:
             ExecutiveSummary com todos os dados processados.
@@ -59,16 +65,27 @@ class SummaryAssembler:
         indicators = IndicatorExtractor.extract(
             doc.sections, section_scores, period=doc.metadata.period)
 
-        # 6. Construir observações
+        # 6. Holding: só o documento marcado ganha a lista de investidas.
+        target = IndicatorExtractor.target_period(doc.sections, doc.metadata.period)
+        roster = find_investees(doc.sections, target)
+        holding_info = HoldingDetector.detect(
+            doc.sections, roster, manual=manual_mark(ticker, holding))
+        investees = roster.investees if holding_info.marcada else []
+        if holding_info.marcada and not investees:
+            holding_info.motivos.append("marcada, mas nenhuma investida achada nas tabelas")
+
+        # 7. Construir observações
         observations = ObservationBuilder.build(doc.sections, topics, indicators)
 
-        # 7. Montar resultado
+        # 8. Montar resultado
         return ExecutiveSummary(
             header=header,
             principais_assuntos=topics,
             secoes_relevantes=ranked_sections,
             indicadores=indicators,
             observacoes=observations,
+            holding=holding_info,
+            investidas=investees,
         )
 
     @staticmethod

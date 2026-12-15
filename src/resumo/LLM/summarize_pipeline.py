@@ -12,10 +12,13 @@ class SummaryMode(str, Enum):
     LLM = "llm"
 
 
-def summarize_heuristic(payload: dict) -> ExecutiveSummary:
+def summarize_heuristic(
+    payload: dict, ticker: str | None = None, holding: bool | None = None,
+) -> ExecutiveSummary:
     """Resumo heurístico: determinístico, sem dependência externa.
-    É a fonte dos keypoints numéricos em qualquer modo."""
-    return SummaryAssembler.assemble(payload)
+    É a fonte dos keypoints numéricos em qualquer modo. `ticker`/`holding` só alimentam o
+    marcador de holding (manual vence a busca)."""
+    return SummaryAssembler.assemble(payload, ticker=ticker, holding=holding)
 
 
 def summarize_llm(payload: dict, provider: LLMProvider) -> str:
