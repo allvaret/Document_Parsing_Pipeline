@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from resumo.LLM import client
 from resumo.LLM.client import DEFAULT_MODEL, DEFAULT_URL, generate
 
 
@@ -35,3 +36,7 @@ class OllamaProvider:
             timeout=self.timeout,
             stats=self.last_stats,
         )
+
+    def is_available(self) -> bool:
+        # Via módulo (não import direto) para os testes poderem trocar `client.is_available`.
+        return client.is_available(self.base_url)

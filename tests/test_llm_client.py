@@ -6,6 +6,7 @@ from resumo.LLM.client import (
     LLMResponseError,
     LLMTimeoutError,
     LLMUnavailableError,
+    NUM_CTX,
     generate,
 )
 
@@ -144,7 +145,8 @@ def test_stats_traz_as_metricas_do_ollama_em_segundos(monkeypatch):
     generate("abc", stats=stats)
 
     assert stats == {"prompt_chars": 3, "attempts": 1, "prompt_eval_count": 5400,
-                     "eval_count": 610, "load_s": 2.5, "total_s": 128.43}
+                     "eval_count": 610, "load_s": 2.5, "total_s": 128.43,
+                     "ctx_usage": round(5400 / NUM_CTX, 3)}
 
 
 def test_stats_e_opcional_e_reiniciado_a_cada_chamada(monkeypatch):

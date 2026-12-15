@@ -551,4 +551,4 @@ def test_main_modo_llm_com_ollama_desligado_sai_com_2_antes_de_processar(
     codigo = main(["--dir", str(pdf_dir), "--mode", "llm", "--log-dir", str(log_dir)],
                   process=fake_process(chamadas))
     assert codigo == 2 and chamadas == []
-    assert "Ollama" in capsys.readouterr().err
+    assert "ollama:" in capsys.readouterr().err

@@ -3,7 +3,7 @@ CLI para processar um único PDF.
 
 Uso:
     python -m resumo.main "assets/Earnings Release 3T25.pdf" --mode heuristic
-    python -m resumo.main relatorio.pdf --mode llm --model qwen2.5:3b --ticker BBSE3
+    python -m resumo.main relatorio.pdf --mode llm --provider gemini --ticker BBSE3
 """
 
 from __future__ import annotations
@@ -12,8 +12,8 @@ import argparse
 import sys
 from pathlib import Path
 
-from resumo.LLM.client import DEFAULT_MODEL, LLMError, is_available
-from resumo.LLM.ollama_provider import OllamaProvider
+from resumo.LLM.errors import LLMError
+from resumo.LLM.factory import PROVIDERS, make_provider
 from resumo.LLM.summarize_pipeline import SummaryMode
 from resumo.pipeline import process_document
 from utils.save_results import save_output
@@ -24,7 +24,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("pdf", type=Path, help="Caminho do PDF")
     p.add_argument("--mode", type=SummaryMode, choices=list(SummaryMode), required=True,
                    help="heuristic (sem LLM) ou llm (heurístico + narrativo)")
-    p.add_argument("--model", default=DEFAULT_MODEL, help="Modelo do Ollama (modo llm)")
+    p.add_argument("--provider", choices=PROVIDERS, default="ollama",
+                   help="Provedor de LLM (modo llm); o Gemini lê GEMINI_API_KEY")
+    p.add_argument("--model", default=None, help="Modelo do provedor (modo llm); padrão do provedor")
     p.add_argument("--ticker", default=None, help="Ticker conhecido, ex.: BBSE3")
     p.add_argument("--holding", action=argparse.BooleanOptionalAction, default=None,
                    help="Marca (--holding) ou veta (--no-holding) como holding; sem a flag, "
@@ -37,10 +39,10 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
 
     # Falha cedo: não vale parsear o PDF inteiro para descobrir no fim
-    # que o Ollama estava desligado.
-    provider = OllamaProvider(args.model) if args.mode is SummaryMode.LLM else None
-    if provider and not is_available(provider.base_url):
-        print("[ERRO] Modo llm pedido, mas o Ollama não está acessível. Execute: ollama serve",
+    # que o LLM estava indisponível.
+    provider = make_provider(args.provider, args.model) if args.mode is SummaryMode.LLM else None
+    if provider and not provider.is_available():
+        print(f"[ERRO] Modo llm pedido, mas o provedor {provider.name} não está acessível.",
               file=sys.stderr)
         return 2
 

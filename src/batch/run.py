@@ -58,6 +58,7 @@ from db.session import (
     make_session_factory,
     prepare_schema,
 )
+from resumo.LLM.factory import PROVIDERS, make_provider
 from resumo.LLM.provider import LLMProvider
 from resumo.LLM.summarize_pipeline import SummaryMode
 from resumo.result import ReportResult, ReportType, file_sha256
@@ -412,7 +413,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--force", action="store_true", help="Regera mesmo o que já está gravado")
     p.add_argument("--dry-run", action="store_true",
                    help="Identifica e mostra o que faria, sem gravar (e sem chamar o LLM)")
-    p.add_argument("--model", default=None, help="Modelo do Ollama (modo llm)")
+    p.add_argument("--provider", choices=PROVIDERS, default="ollama",
+                   help="Provedor de LLM (modo llm); o Gemini lê GEMINI_API_KEY")
+    p.add_argument("--model", default=None, help="Modelo do provedor (modo llm); padrão do provedor")
     p.add_argument("--ticker", default=None, help="Ticker para o lote inteiro, ex.: PETR3")
     p.add_argument("--holding", action=argparse.BooleanOptionalAction, default=None,
                    help="Marca (--holding) ou veta (--no-holding) o lote como holding; sem a flag, "
@@ -481,12 +484,11 @@ def main(argv: list[str] | None = None, *, process: Optional[Process] = None) ->
 
     provider = None
     if args.mode is SummaryMode.LLM:
-        from resumo.LLM.client import DEFAULT_MODEL, is_available
-        from resumo.LLM.ollama_provider import OllamaProvider
-        provider = OllamaProvider(args.model or DEFAULT_MODEL)
-        # Falha cedo: não vale processar PDFs para descobrir no fim que o Ollama está off.
-        if not is_available(provider.base_url):
-            return _fail("modo llm pedido, mas o Ollama não está acessível. Execute: ollama serve")
+        provider = make_provider(args.provider, args.model)
+        # Falha cedo: não vale processar PDFs para descobrir no fim que o LLM está off.
+        if not provider.is_available():
+            return _fail(f"modo llm pedido, mas o provedor {provider.name} não está acessível "
+                         "(ollama: execute `ollama serve`; gemini: confira GEMINI_API_KEY e o modelo)")
 
     engine = make_engine(url)
     try:
