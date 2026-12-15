@@ -18,6 +18,12 @@ export function TransparencyBlock({ detail }: { detail: ReportDetail }) {
       version: heuristic.prompt_version, date: formatDate(heuristic.created_at),
     })])
   }
+  const holding = heuristic?.content_json?.holding
+  if (holding?.marcada) {
+    rows.push([t('report.tHolding'), tf('report.tHoldingValue', {
+      origin: holding.origem, points: holding.pontos, reasons: holding.motivos.join('; '),
+    })])
+  }
   rows.push(
     [t('report.tExtractor'), report.extractor_version || t('report.tExtractorUnknown')],
     [t('report.tProcessed'), formatDate(report.parsed_at)],

@@ -14,7 +14,39 @@ function open(path: string, fetchImpl: () => Promise<Response>) {
 
 afterEach(() => vi.unstubAllGlobals())
 
+function holdingDetail() {
+  const ind = (valor: string, variacao: string) => [{ nome: 'Contribuição ao resultado', valor, variacao, periodo: '3T26' }]
+  const content = {
+    ...heuristicSummary.content_json!,
+    holding: { marcada: true, origem: 'busca', pontos: 8, motivos: ['tabela de investidas'] },
+    investidas: [
+      { nome: 'Alpargatas', origem: 'Resultado Recorrente das empresas investidas', indicadores: ind('55', '10%'), participacao: 1.1 },
+      { nome: 'Itaú Unibanco', origem: 'Resultado Recorrente das empresas investidas', indicadores: ind('4.693', '14,9%'), participacao: 90.5 },
+      { nome: 'Sem número', origem: 'Resultado Recorrente das empresas investidas', indicadores: [], participacao: null },
+    ],
+  }
+  return reportDetail({ summaries: [{ ...heuristicSummary, content_json: content }] })
+}
+
 describe('página do relatório', () => {
+  it('holding: mostra as investidas dentro da empresa, da maior participação para a menor', async () => {
+    open('/relatorios/2', async () => jsonResponse(holdingDetail()))
+    const bloco = await screen.findByRole('region', { name: 'Dentro da Cemig: empresas investidas' })
+    const nomes = within(bloco).getAllByRole('rowheader').map((x) => x.textContent)
+    expect(nomes).toEqual(['Itaú Unibanco', 'Alpargatas', 'Sem número'])
+    expect(within(bloco).getByText('90,5%')).toBeInTheDocument()
+    expect(within(bloco).getByText('4.693')).toBeInTheDocument()
+    expect(bloco).toHaveTextContent(/não o lucro próprio/)
+    expect(screen.getByRole('region', { name: 'Como este resumo foi feito' }))
+      .toHaveTextContent('Holdingbusca · 8 pontos · tabela de investidas')
+  })
+
+  it('empresa comum: não mostra o bloco de investidas', async () => {
+    open('/relatorios/2', async () => jsonResponse(reportDetail()))
+    await screen.findByRole('heading', { level: 1, name: /Cemig/ })
+    expect(screen.queryByText(/empresas investidas/)).not.toBeInTheDocument()
+  })
+
   it('mostra carregando e depois as duas camadas, separadas', async () => {
     open('/relatorios/2', async () => jsonResponse(reportDetail()))
     expect(screen.getByText('Carregando…')).toBeInTheDocument()

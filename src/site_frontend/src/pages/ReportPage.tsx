@@ -7,6 +7,7 @@ import { ErrorState } from '../components/ErrorState'
 import { Loading } from '../components/Loading'
 import { HeuristicBlock } from '../components/report/HeuristicBlock'
 import { IndicatorsTable } from '../components/report/IndicatorsTable'
+import { InvesteesBlock } from '../components/report/InvesteesBlock'
 import { NarrativeSummary } from '../components/report/NarrativeSummary'
 import { ReportHeader } from '../components/report/ReportHeader'
 import { TransparencyBlock } from '../components/report/TransparencyBlock'
@@ -52,6 +53,7 @@ export function ReportPage() {
       {llm ? <NarrativeSummary summary={llm} /> : heuristic && <HeuristicBlock summary={heuristic} main />}
       {/* Camada 2: a tabela é a camada de fato. */}
       <IndicatorsTable keypoints={detail.keypoints} />
+      {heuristic?.content_json && <InvesteesBlock content={heuristic.content_json} company={detail.company.name} />}
       {llm && heuristic && <HeuristicBlock summary={heuristic} main={false} />}
       <TransparencyBlock detail={detail} />
     </article>
