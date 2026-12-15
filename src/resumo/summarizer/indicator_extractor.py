@@ -52,15 +52,7 @@ class IndicatorExtractor:
         """
         section_scores = section_scores or {}
 
-        views: list[tuple[int, Section, ContentItem, TableView]] = []
-        for sec_idx, section in enumerate(sections):
-            if _SEGMENT_TITLE.search(section.title):
-                continue          # dado de um segmento não é o da empresa (E&P, Refino...)
-            for item in section.table_items:
-                view = build_view(item.markdown)
-                if view is not None:
-                    views.append((sec_idx, section, item, view))
-
+        views = IndicatorExtractor._views(sections)
         target = parse_period(period) or infer_period([v for *_, v in views])
 
         candidates: list[_Candidate] = []
@@ -96,6 +88,25 @@ class IndicatorExtractor:
             if current is None or cand.key < current.key:
                 best[cand.indicator.nome] = cand
         return [c.indicator for c in best.values()]
+
+    @staticmethod
+    def _views(sections: tuple[Section, ...]) -> list[tuple[int, Section, ContentItem, TableView]]:
+        views: list[tuple[int, Section, ContentItem, TableView]] = []
+        for sec_idx, section in enumerate(sections):
+            if _SEGMENT_TITLE.search(section.title):
+                continue          # dado de um segmento não é o da empresa (E&P, Refino...)
+            for item in section.table_items:
+                view = build_view(item.markdown)
+                if view is not None:
+                    views.append((sec_idx, section, item, view))
+        return views
+
+    @staticmethod
+    def target_period(sections: tuple[Section, ...], period: str | None) -> Period | None:
+        """Período-alvo do relatório: o da capa/identificação ou, sem ele, o inferido das
+        tabelas. Compartilhado com `investees`, para as duas leituras usarem a mesma coluna."""
+        views = IndicatorExtractor._views(sections)
+        return parse_period(period) or infer_period([v for *_, v in views])
 
     @staticmethod
     def _candidate_from_row(
