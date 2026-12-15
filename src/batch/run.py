@@ -219,7 +219,9 @@ def _run_one(pdf: Path, rec: dict, ctx: _Ctx) -> None:
     # de identificar o relatório (passo 5), porque é o passo caro e a identificação
     # pode descartar o PDF.
     t0 = time.perf_counter()
-    result, payload = ctx.process(pdf, SummaryMode.HEURISTIC, None, None)
+    # `holding` só segue quando foi pedido: a busca automática roda em todo documento.
+    extra = {} if ctx.overrides.holding is None else {"holding": ctx.overrides.holding}
+    result, payload = ctx.process(pdf, SummaryMode.HEURISTIC, None, ctx.overrides.ticker, **extra)
     rec["parse_s"] = round(time.perf_counter() - t0, 2)
 
     # 4. Identificação (empresa, tipo, período). O que o conteúdo achou vai para o
@@ -412,6 +414,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Identifica e mostra o que faria, sem gravar (e sem chamar o LLM)")
     p.add_argument("--model", default=None, help="Modelo do Ollama (modo llm)")
     p.add_argument("--ticker", default=None, help="Ticker para o lote inteiro, ex.: PETR3")
+    p.add_argument("--holding", action=argparse.BooleanOptionalAction, default=None,
+                   help="Marca (--holding) ou veta (--no-holding) o lote como holding; sem a flag, "
+                        "decide data/holdings.json e a busca automática")
     p.add_argument("--type", dest="report_type", type=ReportType,
                    choices=[ReportType.ITR, ReportType.DFP, ReportType.EARNINGS_RELEASE,
                             ReportType.FORMULARIO_REFERENCIA, ReportType.RELATORIO_ADMINISTRACAO],
@@ -446,7 +451,8 @@ def main(argv: list[str] | None = None, *, process: Optional[Process] = None) ->
 
     try:
         overrides = validate_overrides(
-            Overrides(ticker=args.ticker, report_type=args.report_type, period=args.period))
+            Overrides(ticker=args.ticker, report_type=args.report_type, period=args.period,
+                      holding=args.holding))
     except IdentificationError as e:
         return _fail(str(e))
     if args.max_pages < 0:

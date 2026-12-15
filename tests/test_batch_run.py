@@ -122,6 +122,23 @@ def test_pdf_com_erro_nao_impede_os_outros_e_nao_deixa_lixo(pdf_dir, log_dir, te
     assert any(linha.startswith("[FALHA]") for linha in saida)
 
 
+@pytest.mark.parametrize("flag, esperado", [(None, {}), (True, {"holding": True}),
+                                            (False, {"holding": False})])
+def test_holding_so_chega_ao_process_quando_foi_pedido(pdf_dir, log_dir, temp_db, flag, esperado):
+    # Sem a flag a busca automática decide sozinha: o process nem recebe o argumento.
+    recebidos = []
+    base = fake_process(Chamadas())
+
+    def process(pdf, mode, provider, ticker, **kw):
+        recebidos.append((ticker, kw))
+        return base(pdf, mode, provider, ticker)
+
+    run_batch(pdf_dir, SummaryMode.HEURISTIC, session_factory=temp_db.factory,
+              ticker_map=TICKER_MAP, log_dir=log_dir, process=process, out=lambda _: None,
+              overrides=Overrides(ticker="PETR3", holding=flag))
+    assert recebidos and all(r == ("PETR3", esperado) for r in recebidos)
+
+
 def test_erro_do_banco_em_um_pdf_faz_rollback_so_dele(pdf_dir, log_dir, temp_db, file_session):
     # CNPJ inválido no resultado: save_result lança InvalidCnpjError para esse PDF.
     base = fake_process(Chamadas())

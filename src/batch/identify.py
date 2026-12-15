@@ -118,6 +118,8 @@ class Overrides:
     ticker: Optional[str] = None
     report_type: Optional[ReportType] = None
     period: Optional[str] = None
+    # Marcação manual de holding para o lote: True/False força, None deixa o arquivo e a busca.
+    holding: Optional[bool] = None
 
 
 @dataclass(frozen=True)
