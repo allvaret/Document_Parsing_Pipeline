@@ -283,6 +283,17 @@
           "origem": {
             "title": "Origem",
             "type": "string"
+          },
+          "participacao": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Participacao"
           }
         },
         "required": [

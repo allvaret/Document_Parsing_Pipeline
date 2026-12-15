@@ -288,6 +288,8 @@ export interface components {
             nome: string;
             /** Origem */
             origem: string;
+            /** Participacao */
+            participacao?: number | null;
         };
         /** HeuristicObservations */
         HeuristicObservations: {

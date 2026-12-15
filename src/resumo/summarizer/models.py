@@ -157,6 +157,8 @@ class Investee:
     nome: str
     origem: str                      # rótulo da linha-âncora de onde saiu ("Resultado ... investidas")
     indicadores: list[Indicator] = field(default_factory=list)
+    # % da contribuição desta investida no total das contribuições listadas (None se não calculável)
+    participacao: float | None = None
 
 
 @dataclass
@@ -244,6 +246,7 @@ class ExecutiveSummary:
                          "periodo": i.periodo}
                         for i in inv.indicadores
                     ],
+                    "participacao": inv.participacao,
                 }
                 for inv in self.investidas
             ],

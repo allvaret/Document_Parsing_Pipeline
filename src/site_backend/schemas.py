@@ -142,6 +142,7 @@ class HeuristicInvestee(BaseModel):
     nome: str
     origem: str                     # rótulo da linha do relatório de onde a lista saiu
     indicadores: list[HeuristicIndicator]
+    participacao: Optional[float] = None   # % no total das contribuições listadas
 
 
 class HeuristicSummary(BaseModel):

@@ -175,4 +175,26 @@ def find_investees(
                 periodo=period.label() if period else None,
                 source_section=group.section_index, page=page, unit=group.item.unit))
         result.investees.append(Investee(nome=name, origem=group.anchor, indicadores=indicators))
+    _fill_shares(result)
     return result
+
+
+def _fill_shares(result: RosterResult) -> None:
+    """Participação de cada investida no total das contribuições listadas (determinístico).
+
+    Base = soma das contribuições lidas, não a linha-âncora: a âncora pode incluir empresa que o
+    relatório não detalha (BB Corretora). Sem total positivo não há percentual (evita divisão
+    por zero e participação sem sentido com contribuições de sinais opostos).
+    """
+    values = {id(i): parse_br(i.indicadores[0].valor or "") if i.indicadores else None
+              for i in result.investees}
+    total = sum(v for v in values.values() if v is not None)
+    if total <= 0:
+        return
+    for inv in result.investees:
+        value = values[id(inv)]
+        if value is not None:
+            inv.participacao = round(value / total * 100, 1)
+    result.reasons.append(
+        "participação sobre o total das contribuições listadas ("
+        + f"{total:,.0f}".replace(",", ".") + ")")

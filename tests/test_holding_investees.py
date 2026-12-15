@@ -101,6 +101,25 @@ def test_contribuicao_vem_da_coluna_do_periodo_com_variacao():
     assert itau.page == 2 and itau.unit == "R$ milhões"
 
 
+def test_participacao_e_a_fatia_de_cada_investida_no_total_listado():
+    r = find_investees(_sections(ITAUSA), None)
+    fatias = {i.nome: i.participacao for i in r.investees}
+    assert fatias["Itaú Unibanco"] is not None and fatias["Itaú Unibanco"] > 50
+    assert fatias["Dexco"] < 0                      # contribuição negativa: fatia negativa
+    assert abs(sum(f for f in fatias.values() if f is not None) - 100) < 0.6
+    assert any("participação sobre o total" in m for m in r.reasons)
+
+
+def test_participacao_nao_existe_sem_total_positivo():
+    from resumo.summarizer.investees import RosterResult, _fill_shares
+    from resumo.summarizer.models import Indicator, Investee
+    ind = lambda v: [Indicator(nome=CONTRIBUTION, valor=v, variacao=None, periodo=None,
+                               source_section=0, page=1, unit=None)]
+    r = RosterResult(investees=[Investee("A", "x", ind("(5)")), Investee("B", "x", ind("5"))])
+    _fill_shares(r)
+    assert [i.participacao for i in r.investees] == [None, None]
+
+
 def test_periodo_acumulado_le_o_trimestre_como_o_extrator():
     r = find_investees(_sections(ITAUSA), parse_period("9M26"))
     assert {i.nome: i.indicadores[0].valor for i in r.investees}["Alpargatas"] == "55"
@@ -212,7 +231,7 @@ def test_to_dict_serializa_holding_e_investidas():
     assert d["investidas"][0] == {
         "nome": "Brasilseg", "origem": "Resultado das participações",
         "indicadores": [{"nome": CONTRIBUTION, "valor": "922.909", "variacao": "-9,0",
-                         "periodo": "3T26"}]}
+                         "periodo": "3T26"}], "participacao": 63.9}
 
 
 def test_contrato_da_api_aceita_o_novo_formato():
