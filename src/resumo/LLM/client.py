@@ -33,20 +33,15 @@ DEFAULT_RETRIES = 1
 DEFAULT_RETRY_WAIT = 5.0   # segundos: dá tempo de o Ollama subir outro runner
 
 
-class LLMError(Exception):
-    """Base para qualquer falha na geração via LLM."""
-
-
-class LLMUnavailableError(LLMError):
-    """Servidor do LLM fora do ar ou inacessível."""
-
-
-class LLMTimeoutError(LLMError):
-    """O modelo não respondeu dentro do tempo limite."""
-
-
-class LLMResponseError(LLMError):
-    """Resposta recebida, mas inválida: HTTP de erro, vazia ou truncada."""
+# As exceções moram em `errors.py` (comuns a todos os provedores); reexportadas aqui
+# para não quebrar quem importa de `resumo.LLM.client`.
+from resumo.LLM.errors import (  # noqa: E402,F401
+    LLMError,
+    LLMRateLimitError,
+    LLMResponseError,
+    LLMTimeoutError,
+    LLMUnavailableError,
+)
 
 
 def generate(
@@ -113,6 +108,11 @@ def generate(
         for chave, destino in (("load_duration", "load_s"), ("total_duration", "total_s")):
             if chave in data:                      # o Ollama informa em nanossegundos
                 stats[destino] = round(data[chave] / 1e9, 2)
+
+    # Fração da janela usada pelo prompt: chave comum a todos os provedores; o batch
+    # avisa a partir de CTX_WARN_RATIO.
+    if stats is not None and data.get("prompt_eval_count") is not None:
+        stats["ctx_usage"] = round(data["prompt_eval_count"] / NUM_CTX, 3)
 
     # O Ollama não avisa quando o prompt estoura num_ctx: ele descarta o começo e
     # `prompt_eval_count` fica colado no teto. Melhor falhar do que resumir um texto cortado.
