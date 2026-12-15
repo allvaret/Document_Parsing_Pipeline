@@ -5,15 +5,23 @@ IndicatorExtractor — Extrai KPIs financeiros de tabelas e textos via regex.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 
-from .config import (
-    BR_NUMBER_PATTERN,
-    CURRENCY_PATTERN,
-    INDICATOR_PATTERNS,
-    PERCENTAGE_PATTERN,
-    PERIOD_PATTERNS,
-)
-from .models import Indicator, Section
+from .metric_labels import MetricSpec, match_metric
+from .models import ContentItem, Indicator, Section
+from resumo.periods import Period, parse_period
+from .text_metrics import find_in_text
+from .table_view import Column, TableView, build_view, cell_kind, infer_period
+
+
+# Seção de resultado POR segmento: "Lucro operacional" ali é o do segmento, não o consolidado.
+_SEGMENT_TITLE = re.compile(r"\bsegmentos?\b|por neg[óo]cios?\b|por [áa]rea", re.IGNORECASE)
+
+
+@dataclass
+class _Candidate:
+    indicator: Indicator
+    key: tuple          # menor vence: (rank do período, tier do rótulo, página, -score, ordem)
 
 
 class IndicatorExtractor:
@@ -23,270 +31,186 @@ class IndicatorExtractor:
     def extract(
         sections: tuple[Section, ...],
         section_scores: dict[int, float] | None = None,
+        period: str | None = None,
     ) -> list[Indicator]:
         """
         Extrai indicadores financeiros de tabelas e textos.
 
         Estratégia:
-            1. Priorizar extração de tabelas (dados mais estruturados).
-            2. Complementar com extração de texto para indicadores não encontrados.
-            3. Deduplicar por nome, mantendo o de maior score de seção.
+            1. Tabelas: cada linha cujo rótulo INTEIRO é uma métrica conhecida; o valor vem
+               da coluna do período do relatório (`period`), a variação da coluna de
+               variação desse período.
+            2. Texto livre: só para o que nenhuma tabela trouxe.
+            3. Para cada métrica fica o melhor candidato: tabela com o período no
+               cabeçalho > rótulo preferido > página mais cedo > score da seção.
 
         Args:
             sections: Seções validadas.
-            section_scores: Opcional — mapa de section_index → relevance_score
-                            para desempate na deduplicação.
-
-        Returns:
-            Lista de Indicator deduplicados.
+            section_scores: section_index -> relevance_score (último critério de desempate).
+            period: período do relatório ("3T26", "9M26"); sem ele vale a primeira coluna
+                    de período de cada tabela.
         """
-        if section_scores is None:
-            section_scores = {}
+        section_scores = section_scores or {}
 
-        indicators: list[Indicator] = []
-
-        # Fase 1: Extrair de tabelas
+        views: list[tuple[int, Section, ContentItem, TableView]] = []
         for sec_idx, section in enumerate(sections):
-            for table_md in section.tables:
-                table_indicators = IndicatorExtractor._extract_from_table(
-                    table_md, sec_idx
-                )
-                indicators.extend(table_indicators)
+            if _SEGMENT_TITLE.search(section.title):
+                continue          # dado de um segmento não é o da empresa (E&P, Refino...)
+            for item in section.table_items:
+                view = build_view(item.markdown)
+                if view is not None:
+                    views.append((sec_idx, section, item, view))
 
-        # Fase 2: Extrair de textos (complementar)
-        found_names = {ind.nome for ind in indicators}
-        for sec_idx, section in enumerate(sections):
-            for text in section.texts:
-                text_indicators = IndicatorExtractor._extract_from_text(
-                    text, sec_idx, found_names
-                )
-                indicators.extend(text_indicators)
+        target = parse_period(period) or infer_period([v for *_, v in views])
 
-        # Fase 3: Deduplicar
-        deduplicated = IndicatorExtractor._deduplicate(indicators, section_scores)
-
-        return deduplicated
-
-    @staticmethod
-    def _extract_from_table(table_md: str, section_index: int) -> list[Indicator]:
-        """
-        Extrai indicadores de uma tabela markdown.
-
-        Parseia cada linha da tabela, testa os patterns na primeira coluna (label),
-        e extrai valores das colunas subsequentes.
-        """
-        indicators: list[Indicator] = []
-        rows = IndicatorExtractor._parse_table_rows(table_md)
-
-        if not rows:
-            return indicators
-
-        # Detectar período dos headers (primeira linha com padrões de período)
-        periodos = IndicatorExtractor._detect_periods_from_header(rows)
-
-        for row in rows:
-            if not row or len(row) < 2:
-                continue
-
-            label = row[0].strip()
-
-            for ind_name, pattern in INDICATOR_PATTERNS.items():
-                if re.search(pattern, label, re.IGNORECASE):
-                    valor, variacao, periodo = IndicatorExtractor._extract_values_from_row(
-                        row, periodos
-                    )
-
-                    if valor is not None:
-                        indicators.append(
-                            Indicator(
-                                nome=ind_name,
-                                valor=valor,
-                                variacao=variacao,
-                                periodo=periodo,
-                                source_section=section_index,
-                            )
-                        )
-                    break  # Uma linha só pode ser um indicador
-
-        return indicators
-
-    @staticmethod
-    def _extract_from_text(
-        text: str,
-        section_index: int,
-        already_found: set[str],
-    ) -> list[Indicator]:
-        """
-        Extrai indicadores de texto livre (complementar à extração de tabelas).
-
-        Busca pattern do indicador seguido de valor monetário ou percentual.
-        """
-        indicators: list[Indicator] = []
-
-        for ind_name, pattern in INDICATOR_PATTERNS.items():
-            if ind_name in already_found:
-                continue
-
-            match = re.search(pattern, text, re.IGNORECASE)
-            if not match:
-                continue
-
-            # Buscar valor próximo ao match (até 80 chars depois)
-            after_match = text[match.end():match.end() + 80]
-
-            # Tentar valor monetário primeiro
-            currency_match = re.search(CURRENCY_PATTERN, after_match)
-            if currency_match:
-                indicators.append(
-                    Indicator(
-                        nome=ind_name,
-                        valor=currency_match.group(0).strip(),
-                        variacao=IndicatorExtractor._find_nearby_variation(after_match),
-                        source_section=section_index,
-                    )
-                )
-                already_found.add(ind_name)
-                continue
-
-            # Tentar valor percentual (para margens, índices)
-            pct_match = re.search(PERCENTAGE_PATTERN, after_match)
-            if pct_match:
-                indicators.append(
-                    Indicator(
-                        nome=ind_name,
-                        valor=pct_match.group(0).strip(),
-                        variacao=None,
-                        source_section=section_index,
-                    )
-                )
-                already_found.add(ind_name)
-                continue
-
-            # Tentar número BR (ex: 400,1)
-            num_match = re.search(BR_NUMBER_PATTERN, after_match)
-            if num_match:
-                indicators.append(
-                    Indicator(
-                        nome=ind_name,
-                        valor=num_match.group(0).strip(),
-                        variacao=IndicatorExtractor._find_nearby_variation(after_match),
-                        source_section=section_index,
-                    )
-                )
-                already_found.add(ind_name)
-
-        return indicators
-
-    @staticmethod
-    def _parse_table_rows(table_md: str) -> list[list[str]]:
-        """
-        Parseia uma tabela markdown em lista de linhas (lista de células).
-        Ignora linhas separadoras (--- | ---).
-        """
-        rows: list[list[str]] = []
-        for line in table_md.strip().split("\n"):
-            line = line.strip()
-            if not line or line.startswith("|"):
-                # Verificar se é separador
-                stripped = line.replace("|", "").replace("-", "").replace(" ", "")
-                if stripped == "" and "---" in line:
+        candidates: list[_Candidate] = []
+        order = 0
+        for sec_idx, section, item, view in views:
+            for row in view.rows:
+                order += 1
+                found = IndicatorExtractor._candidate_from_row(
+                    view, row, target, sec_idx, item.page, item.unit)
+                if found is None:
                     continue
+                ind, rank, tier = found
+                page = item.page if item.page is not None else section.page
+                candidates.append(_Candidate(
+                    ind, (rank, tier, page, -section_scores.get(sec_idx, 0.0), order)))
 
-                cells = [cell.strip() for cell in line.split("|")]
-                # Remover células vazias das bordas
-                if cells and cells[0] == "":
-                    cells = cells[1:]
-                if cells and cells[-1] == "":
-                    cells = cells[:-1]
-
-                if cells:
-                    rows.append(cells)
-
-        return rows
-
-    @staticmethod
-    def _detect_periods_from_header(rows: list[list[str]]) -> list[str]:
-        """Detecta períodos mencionados nos headers da tabela."""
-        periodos: list[str] = []
-        if not rows:
-            return periodos
-
-        # Verificar primeiras 2 linhas como possíveis headers
-        for row in rows[:2]:
-            for cell in row:
-                for pattern in PERIOD_PATTERNS:
-                    matches = re.findall(pattern, cell)
-                    periodos.extend(m.upper() for m in matches)
-
-        return periodos
-
-    @staticmethod
-    def _extract_values_from_row(
-        row: list[str], periodos: list[str]
-    ) -> tuple[str | None, str | None, str | None]:
-        """
-        Extrai valor, variação e período de uma linha de tabela.
-
-        Heurísticas:
-            - Valor: primeira célula numérica (não-percentual) após o label.
-            - Variação: célula com padrão percentual (contém %).
-            - Período: primeiro período detectado no header.
-        """
-        valor = None
-        variacao = None
-        periodo = periodos[0] if periodos else None
-
-        for cell in row[1:]:  # Pular label (primeira coluna)
-            cell_stripped = cell.strip()
-            if not cell_stripped:
+        found_names = {c.indicator.nome for c in candidates}
+        for sec_idx, section in enumerate(sections):
+            if _SEGMENT_TITLE.search(section.title):
                 continue
+            for text in section.texts:
+                for name, value, variation in find_in_text(text, found_names):
+                    order += 1
+                    candidates.append(_Candidate(
+                        Indicator(nome=name, valor=value, variacao=variation,
+                                  source_section=sec_idx, page=section.page),
+                        (9, 0, section.page, -section_scores.get(sec_idx, 0.0), order)))
+                    found_names.add(name)
 
-            # Verificar se é variação (percentual com possível sinal)
-            if re.match(r"^-?[\d.,]+\s*%$", cell_stripped):
-                if variacao is None:
-                    variacao = cell_stripped
-                continue
-
-            # Verificar se é variação textual (ex: "-2,0 p.p.")
-            if re.match(r"^-?[\d.,]+\s*p\.p\.$", cell_stripped):
-                if variacao is None:
-                    variacao = cell_stripped
-                continue
-
-            # Verificar se é valor numérico
-            if re.match(BR_NUMBER_PATTERN, cell_stripped) or re.match(
-                r"^-?[\d.]+$", cell_stripped
-            ):
-                if valor is None:
-                    valor = cell_stripped
-
-        return valor, variacao, periodo
+        best: dict[str, _Candidate] = {}
+        for cand in candidates:
+            current = best.get(cand.indicator.nome)
+            if current is None or cand.key < current.key:
+                best[cand.indicator.nome] = cand
+        return [c.indicator for c in best.values()]
 
     @staticmethod
-    def _find_nearby_variation(text: str) -> str | None:
-        """Busca variação percentual próxima a um valor no texto."""
-        match = re.search(PERCENTAGE_PATTERN, text)
-        return match.group(0).strip() if match else None
+    def _candidate_from_row(
+        view: TableView,
+        row: list[str],
+        target: Period | None,
+        section_index: int,
+        page: int | None,
+        unit: str | None,
+    ) -> tuple[Indicator, int, int] | None:
+        """(indicador, rank do período, tier do rótulo) de uma linha, ou None."""
+        if not row or not row[0].strip():
+            return None
+        matched = match_metric(row[0])
+        if matched is None:
+            return None
+        spec, tier = matched
+        cells = row + [""] * (len(view.header) - len(row))
+
+        if view.has_periods:
+            read = IndicatorExtractor._read_by_header(view, cells, spec, target)
+        else:
+            read = IndicatorExtractor._read_by_position(cells, spec)
+        if read is None:
+            return None
+        value, variation, period, rank = read
+        return (
+            Indicator(nome=spec.name, valor=value, variacao=variation,
+                      periodo=period.label() if period else None,
+                      source_section=section_index, page=page, unit=unit),
+            rank, tier,
+        )
 
     @staticmethod
-    def _deduplicate(
-        indicators: list[Indicator],
-        section_scores: dict[int, float],
-    ) -> list[Indicator]:
-        """
-        Remove indicadores duplicados, mantendo o com maior score de seção.
-        """
-        best: dict[str, Indicator] = {}
+    def _read_by_header(
+        view: TableView, cells: list[str], spec: MetricSpec, target: Period | None,
+    ) -> tuple[str, str | None, Period, int] | None:
+        """Valor na coluna do período do relatório; variação na coluna desse período.
 
-        for ind in indicators:
-            existing = best.get(ind.nome)
-            if existing is None:
-                best[ind.nome] = ind
-            else:
-                # Manter o de maior score de seção de origem
-                existing_score = section_scores.get(existing.source_section or -1, 0.0)
-                new_score = section_scores.get(ind.source_section or -1, 0.0)
-                if new_score > existing_score:
-                    best[ind.nome] = ind
+        None quando a tabela tem períodos e nenhum é o do relatório (tabela de outro
+        período, de segmento acumulado, etc.): ler "a primeira coluna" ali daria o dado errado."""
+        values = [c for c in view.columns if c.kind == "value" and c.period]
+        wanted = target.quarterly if target else values[0].period.quarterly
+        column, rank = next(((c, 0) for c in values if c.period == wanted), (None, 0))
+        if column is None:
+            column = next((c for c in values if c.period.cumulative
+                           and c.period.quarterly == wanted), None)
+            rank = 1
+        if column is None:
+            return None
 
-        return list(best.values())
+        value = IndicatorExtractor._value_text(cells[column.index], spec)
+        if value is None:
+            return None
+        return value, IndicatorExtractor._variation_for(view, cells, column), column.period, rank
+
+    @staticmethod
+    def _variation_for(view: TableView, cells: list[str], value: Column) -> str | None:
+        period = value.period
+
+        def preference(col: Column) -> int:
+            if col.yoy or col.base == period.minus_year():
+                return 0
+            if col.qoq or col.base == period.previous_quarter():
+                return 1
+            return 2
+
+        options = sorted((c for c in view.columns
+                          if c.kind == "variation" and c.numerator == period),
+                         key=preference)
+        for col in options:
+            text = IndicatorExtractor._variation_text(cells[col.index])
+            if text:
+                return text
+        return None
+
+    @staticmethod
+    def _read_by_position(
+        cells: list[str], spec: MetricSpec,
+    ) -> tuple[str, str | None, None, int] | None:
+        """Tabela sem períodos no cabeçalho: primeira célula do tipo do valor, e a primeira
+        variação depois dela. Rank 2: só vale se nenhuma tabela com período trouxe a métrica."""
+        wanted = ("percent",) if spec.percent else ("number",)
+        for i, cell in enumerate(cells[1:], start=1):
+            if cell_kind(cell) not in wanted:
+                continue
+            for after in cells[i + 1:]:
+                # Sem cabeçalho, só % e p.p. são variação: um número solto é outra coluna.
+                variation = (IndicatorExtractor._variation_text(after)
+                             if cell_kind(after) in ("percent", "points") else None)
+                if variation:
+                    return cell.strip(), variation, None, 2
+            return cell.strip(), None, None, 2
+        if spec.percent:                      # "Índice de eficiência 39,1": % sem o sinal
+            for cell in cells[1:]:
+                if cell_kind(cell) == "number":
+                    return cell.strip() + "%", None, None, 2
+        return None
+
+    @staticmethod
+    def _value_text(cell: str, spec: MetricSpec) -> str | None:
+        kind = cell_kind(cell)
+        if spec.percent:
+            if kind == "percent":
+                return cell.strip()
+            return cell.strip() + "%" if kind == "number" else None
+        return cell.strip() if kind == "number" else None
+
+    @staticmethod
+    def _variation_text(cell: str) -> str | None:
+        """Variação como texto: "(24,2)" -> "-24,2". Só % ou p.p., ou número em coluna de
+        variação; múltiplos ("0,13x") e traços não são variação."""
+        if cell_kind(cell) not in ("percent", "points", "number"):
+            return None
+        text = cell.strip().replace("−", "-").replace("–", "-")
+        if text.startswith("(") and text.endswith(")"):
+            text = "-" + text[1:-1]
+        return text

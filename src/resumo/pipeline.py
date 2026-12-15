@@ -76,8 +76,8 @@ def process_document(
 
     heuristic = summarize_heuristic(payload)
 
-    # Mesma validação que o assembler usa: garante que source_section
-    # aponta para a mesma lista de seções, para recuperarmos a página.
+    # Mesma validação que o assembler usa: source_section aponta para a mesma lista de
+    # seções; a página vem da tabela (ou, no texto, da seção), já em base 1.
     validated_sections = InputValidator.validate(payload).sections
     keypoints = tuple(
         KeypointRecord(
@@ -85,8 +85,9 @@ def process_document(
             value_text=ind.valor,
             variation_text=ind.variacao,
             period=ind.periodo,
-            page=(validated_sections[ind.source_section].page
-                  if ind.source_section is not None else None),
+            page=ind.page if ind.page is not None else (
+                validated_sections[ind.source_section].page
+                if ind.source_section is not None else None),
         )
         for ind in heuristic.indicadores
         if ind.valor  # indicador sem valor não é keypoint

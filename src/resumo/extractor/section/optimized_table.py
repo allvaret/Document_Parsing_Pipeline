@@ -1,9 +1,15 @@
 from __future__ import annotations
 import re
+from collections import Counter
+from typing import Callable
 
 import pdfplumber
 
+from resumo.extractor.group_text_line import TextLine
 from resumo.extractor.section.detect_region_text import LineRegion, PageBBox, TableRegion
+from resumo.extractor.section.table_grid import _group_lines, build_grid, _is_value, _YEAR_RE, _FOOTNOTE_RE
+from resumo.periods import find_periods
+from resumo.extractor.section.table_unit import detect_unit
 
 
 # ── conversão de coordenadas ───────────────────────────────────────────────────
@@ -58,42 +64,7 @@ def _detect_tables_plumber(
     return detected
 
 
-# ── intersecção ────────────────────────────────────────────────────────────────
-
-def _intersects(
-    region: LineRegion | TableRegion,
-    bbox:   PageBBox,
-) -> bool:
-    """
-    Verifica se uma região intersecta uma bbox do pdfplumber.
-    Ambas devem estar na mesma página e ter sobreposição vertical mínima de 30%.
-    """
-    if region.page != bbox.page:
-        return False
-
-    overlap_start = max(region.y_start, bbox.y_start)
-    overlap_end   = min(region.y_end,   bbox.y_end)
-    overlap       = overlap_end - overlap_start
-
-    if overlap <= 0:
-        return False
-
-    region_height = region.y_end - region.y_start
-    if region_height <= 0:
-        return False
-
-    return (overlap / region_height) >= 0.30
-
-
-def _find_intersecting_bbox(
-    region:   LineRegion | TableRegion,
-    detected: list[PageBBox],
-) -> PageBBox | None:
-    """Retorna a primeira bbox do pdfplumber que intersecta a região, ou None."""
-    for bbox in detected:
-        if _intersects(region, bbox):
-            return bbox
-    return None
+_CAPTION_HEIGHT = 60      # pontos acima da tabela onde se procura a legenda
 
 
 # ── extração e formatação ──────────────────────────────────────────────────────
@@ -135,323 +106,183 @@ def _rows_to_markdown(rows: list[list[str | None]]) -> str:
     return "\n".join(lines)
 
 
-# ── promoção / rebaixamento ────────────────────────────────────────────────────
+# ── cabeçalho acima da área detectada e tabelas sem bordas ──────────────────────
 
-def _promote_to_table(
-    region:      LineRegion | TableRegion,
-    bbox:        PageBBox,
-    plumber_pdf: pdfplumber.PDF, # type: ignore
-) -> TableRegion | None:
-    """
-    Tenta extrair o markdown da bbox e construir um TableRegion.
-    Retorna None se a extração falhar.
-    """
-    result = _extract_table_from_bbox(plumber_pdf, bbox)
-    if result is None:
-        return None
-
-    return TableRegion(
-        region_type = "table",
-        page_spans  = [bbox],
-        page        = region.page,
-        y_start     = region.y_start,
-        y_end       = region.y_end,
-        markdown    = result["markdown"],
-        confidence  = result["confidence"],
-        note        = result["note"],
-    )
+_MAX_HEADER_LINES = 3
+_HEADER_GAP = 14          # pontos: distância máxima entre linhas do cabeçalho e a tabela
+_MIN_RUN = 3              # linhas numéricas seguidas para considerar tabela sem bordas
+_RUN_GAP = 28             # pontos entre linhas de uma mesma tabela
+_SYMBOLS = re.compile(r"^[\W_ΔΔ∆%]+$")
 
 
-def _demote_to_prose(region: LineRegion | TableRegion) -> LineRegion:
-    """Rebaixa qualquer região para LineRegion prose."""
-    lines = region.lines if isinstance(region, LineRegion) else []
+def _extend_to_header(page, y_start: float) -> float:
+    """Sobe `y_start` para incluir as linhas de cabeçalho logo acima da tabela.
+
+    O pdfplumber só enxerga a grade desenhada; o cabeçalho ("3T26  3T25  Var. A/A")
+    costuma ficar de fora e a tabela chegava sem os períodos das colunas. Vale a linha
+    colada na tabela que cita um período; "∆ ∆ ∆" acima de um cabeçalho também entra."""
+    if y_start <= 1:
+        return y_start
+    lines = _group_lines([w for w in page.extract_words() if w["bottom"] <= y_start + 2])
+    top, extended, took_period = y_start, y_start, False
+    for line_top in sorted(lines, reverse=True)[:_MAX_HEADER_LINES]:
+        words = lines[line_top]
+        bottom = max(w["bottom"] for w in words)
+        if top - bottom > _HEADER_GAP:
+            break
+        text = " ".join(w["text"] for w in words)
+        has_period = bool(find_periods(text))
+        if not has_period and not (took_period and _SYMBOLS.match(text.replace(" ", ""))):
+            break
+        took_period = took_period or has_period
+        top = extended = min(w["top"] for w in words)
+    return extended if took_period else y_start
+
+
+def _numeric_tokens(text: str) -> int:
+    return sum(1 for token in text.split()
+               if re.match(r"^(?:R\$|US\$)?[(+\-−–]*\d[\d.,]*\)?%?$", token)
+               and not _YEAR_RE.match(token) and not _FOOTNOTE_RE.match(token))
+
+
+def _borderless_runs(regions: list[LineRegion], tables: list[TableRegion],
+                     is_title: Callable[[str, int], bool]) -> list[list[TextLine]]:
+    """Trechos de 3+ linhas seguidas com 2+ números cada, fora de qualquer tabela detectada:
+    a tabela-resumo sem bordas (cabeçalho e linhas só alinhados) que o pdfplumber não vê."""
+    runs: list[list[TextLine]] = []
+    current: list[TextLine] = []
+
+    def close() -> None:
+        if len(current) >= _MIN_RUN:
+            runs.append(list(current))
+        current.clear()
+
+    for region in regions:
+        for line in region.lines:
+            if is_title(line.text.strip(), line.page) or _table_at(line, tables) is not None:
+                close()
+                continue
+            if current and (line.page != current[-1].page
+                            or line.atoms[0].y0 - current[-1].atoms[0].y0 > _RUN_GAP):
+                close()
+            if _numeric_tokens(line.text) >= 2:
+                current.append(line)
+            else:
+                close()
+    close()
+    return runs
+
+
+_NUMBER = re.compile(r"\d[\d.,]*\d|\d")
+
+
+def _keeps_numbers(run: list[TextLine], markdown: str) -> bool:
+    """A tabela sem bordas só vale se carregar TODOS os números das linhas de origem.
+    Em PDFs de texto com letras espaçadas ("1 .9 9 8") o pdfplumber quebra os números em
+    palavras e a grade os picota: nesse caso o trecho continua como texto."""
+    source = Counter(n for line in run for n in _NUMBER.findall(line.text))
+    return not (source - Counter(_NUMBER.findall(markdown)))
+
+
+def _borderless_tables(plumber_pdf, regions, tables, is_title) -> list[TableRegion]:
+    found: list[TableRegion] = []
+    for run in _borderless_runs(regions, tables, is_title):
+        page_index = run[0].page
+        page = plumber_pdf.pages[page_index]
+        y0 = max(min(a.y0 for ln in run for a in ln.atoms) - 1, 0)
+        y1 = min(max(a.y1 for ln in run for a in ln.atoms) + 1, page.height)
+        bbox = PageBBox(page_index, 0, page.width, _extend_to_header(page, y0), y1)
+        extracted = _extract_table_from_bbox(plumber_pdf, bbox)
+        if extracted is None or not _keeps_numbers(run, extracted["markdown"]):
+            continue
+        found.append(TableRegion(
+            region_type="table", page_spans=[bbox], page=page_index,
+            y_start=bbox.y_start, y_end=bbox.y_end, **extracted))
+    return found
+
+
+# ── enriquecimento ─────────────────────────────────────────────────────────────
+
+def _merge_bboxes(bboxes: list[PageBBox]) -> list[PageBBox]:
+    """Une bboxes que se sobrepõem na vertical. Como todas ocupam a largura da página,
+    duplicadas e tabelas lado a lado repetiriam o mesmo conteúdo."""
+    merged: list[PageBBox] = []
+    for box in sorted(bboxes, key=lambda b: (b.page, b.y_start)):
+        last = merged[-1] if merged else None
+        if last and last.page == box.page and box.y_start < last.y_end - 2:
+            last.y_end = max(last.y_end, box.y_end)
+        else:
+            merged.append(PageBBox(box.page, box.x_start, box.x_end, box.y_start, box.y_end))
+    return merged
+
+
+def _table_at(line: TextLine, tables: list[TableRegion]) -> int | None:
+    center = sum((a.y0 + a.y1) / 2 for a in line.atoms) / len(line.atoms)
+    for i, table in enumerate(tables):
+        if table.page == line.page and table.y_start <= center <= table.y_end:
+            return i
+    return None
+
+
+def _prose(lines: list[TextLine]) -> LineRegion:
     return LineRegion(
         region_type = "prose",
         lines       = lines,
-        page        = region.page,
-        y_start     = region.y_start,
-        y_end       = region.y_end,
-        page_spans  = None,
+        page        = lines[0].page,
+        y_start     = lines[0].y,
+        y_end       = lines[-1].y,
     )
 
 
 # ── função principal ───────────────────────────────────────────────────────────
 
 def enrich_line_regions(
-    regions:      list[LineRegion | TableRegion],
-    pdf_path:     str,
+    regions:   list[LineRegion],
+    pdf_path:  str,
+    is_title:  Callable[[str, int], bool] = lambda text, page: False,
 ) -> list[LineRegion | TableRegion]:
     """
-    Enriquece regiões detectadas usando o pdfplumber como fonte de verdade
-    para detecção e extração de tabelas.
+    Extrai TODAS as tabelas que o pdfplumber detecta e as coloca na ordem de leitura.
 
-    Regras por tipo de entrada:
-      - "prose"     → passa direto, nunca tocado
-      - "uncertain" → intersecta bbox → TableRegion; senão → prose
-      - "table"     → intersecta bbox → TableRegion; senão → prose (falso positivo)
-      - TableRegion → revalida; sem intersecção ou extração falha → prose
-
-    Args:
-        regions:      lista ordenada por y_start (ordem de leitura)
-        pdf_path:     mesmo caminho usado pelo fitz
-        page_heights: dict[page_index, height] extraído do fitz
-
-    Returns:
-        lista na mesma ordem com regiões promovidas ou rebaixadas
+    Cada linha vai para a tabela cuja bbox a contém; as demais continuam como texto.
+    Nada é descartado: se a extração de uma bbox falhar, as linhas dela viram texto.
+    Linhas de título nunca entram em tabela (é o título que abre a seção).
     """
-    result: list[LineRegion | TableRegion] = []
-
-    page_heights = {}
-    if isinstance(regions, LineRegion):
-        page_heights = regions.get_page_heights
-
     with pdfplumber.open(pdf_path) as plumber_pdf:
-        detected = _detect_tables_plumber(plumber_pdf, page_heights) # type: ignore
-
-        for region in regions:
-            # prosa nunca é tocada
-            if isinstance(region, LineRegion) and region.region_type == "prose":
-                result.append(region)
+        tables: list[TableRegion] = []
+        for bbox in _merge_bboxes(_detect_tables_plumber(plumber_pdf, {})):
+            bbox.y_start = _extend_to_header(plumber_pdf.pages[bbox.page], bbox.y_start)
+            extracted = _extract_table_from_bbox(plumber_pdf, bbox)
+            if extracted is None:
                 continue
+            tables.append(TableRegion(
+                region_type = "table",
+                page_spans  = [bbox],
+                page        = bbox.page,
+                y_start     = bbox.y_start,
+                y_end       = bbox.y_end,
+                **extracted,
+            ))
+        tables += _borderless_tables(plumber_pdf, regions, tables, is_title)
 
-            bbox = _find_intersecting_bbox(region, detected)
-
-            if bbox is None:
-                # sem intersecção → falso positivo, rebaixa para prosa
-                result.append(_demote_to_prose(region))
+    result: list[LineRegion | TableRegion] = []
+    emitted: set[int] = set()
+    for region in regions:
+        pending: list[TextLine] = []
+        for line in region.lines:
+            index = None if is_title(line.text.strip(), line.page) else _table_at(line, tables)
+            if index is None:
+                pending.append(line)
                 continue
-
-            promoted = _promote_to_table(region, bbox, plumber_pdf)
-
-            if promoted is None:
-                # intersectou mas extração falhou → rebaixa
-                result.append(_demote_to_prose(region))
-                continue
-
-            result.append(promoted)
-
+            if pending:
+                result.append(_prose(pending))
+                pending = []
+            if index not in emitted:
+                emitted.add(index)
+                result.append(tables[index])
+        if pending:
+            result.append(_prose(pending))
     return result
-
-
-# ── classificação por conteúdo ─────────────────────────────────────────────────
-
-def _word_content_type(text: str) -> str:
-    """
-    'numeric' → valor financeiro (número, %, p.p., traço placeholder)
-    'label'   → texto descritivo ((fees), (capital), nomes, conectores)
-    """
-    t = text.strip()
-    if not t:
-        return "label"
-    if t in ("-", "−", "—"):          # traço como placeholder de valor
-        return "numeric"
-    if t == "p.p.":                    # unidade de ponto percentual
-        return "numeric"
-    cleaned = (t
-        .replace(".", "").replace(",", "").replace("%", "")
-        .replace("(", "").replace(")", "").replace("-", "").replace("+", "")
-        .strip()
-    )
-    return "numeric" if (cleaned and cleaned.isdigit()) else "label"
-
-
-def _classify_line_by_content(words: list[dict]) -> str:
-    types = {_word_content_type(w["text"]) for w in words if w["text"].strip()}
-    has_n = "numeric" in types
-    has_l = "label"   in types
-    if has_n and has_l: return "data"
-    if has_n:           return "values"
-    return "label"
-
-
-# ── espaçamento mediano ────────────────────────────────────────────────────────
-
-def _median_line_spacing(
-    lines:       dict[float, list[dict]],
-    sorted_tops: list[float],
-) -> float:
-    numeric_tops = [
-        t for t in sorted_tops
-        if any(_word_content_type(w["text"]) == "numeric" for w in lines[t])
-    ]
-    if len(numeric_tops) < 2:
-        return 15.0
-    deltas = [numeric_tops[i+1] - numeric_tops[i] for i in range(len(numeric_tops)-1)]
-    return sorted(deltas)[len(deltas) // 2]
-
-
-# ── âncoras de coluna ──────────────────────────────────────────────────────────
-
-# palavras de conexão que nunca são cabeçalhos de coluna
-_CONNECTOR_WORDS = {"x", "×", "X", "vs", "e", "de"}
-
-
-def _infer_label_zone_end(header_words: list[dict]) -> float:
-    sorted_words = sorted(header_words, key=lambda w: w["x0"])
-    positions    = [w["x0"] for w in sorted_words]
-    if len(positions) < 2:
-        return positions[0] if positions else 0.0
-    gaps        = [(positions[i+1] - positions[i], i) for i in range(len(positions)-1)]
-    max_gap_idx = max(gaps, key=lambda g: g[0])[1]
-    return (positions[max_gap_idx] + positions[max_gap_idx+1]) / 2
-
-
-def _infer_col_anchors(header_words: list[dict], label_zone_end: float) -> list[float]:
-    numeric_words = sorted(
-        [w for w in header_words
-         if w["x0"] > label_zone_end and w["text"].strip() not in _CONNECTOR_WORDS],
-        key=lambda w: w["x0"]
-    )
-    if not numeric_words:
-        return []
-    positions = [w["x0"] for w in numeric_words]
-    if len(positions) == 1:
-        return positions
-
-    deltas        = [positions[i+1] - positions[i] for i in range(len(positions)-1)]
-    sorted_deltas = sorted(deltas)
-
-    working = sorted_deltas[:]
-    while len(working) > 1:
-        gaps     = [(working[i+1] - working[i], i) for i in range(len(working)-1)]
-        rel_gaps = [(gap / working[i] if working[i] > 0 else 0.0, i) for gap, i in gaps]
-        best_rel, best_idx = max(rel_gaps, key=lambda g: g[0])
-        if best_rel < 0.5:
-            break
-        threshold = (working[best_idx] + working[best_idx+1]) / 2
-        working   = [d for d in working if d >= threshold]
-
-    threshold = working[0] if working else sorted_deltas[len(sorted_deltas)//2]
-
-    anchors = [positions[0]]
-    for i, delta in enumerate(deltas):
-        if delta > threshold:
-            anchors.append(positions[i+1])
-    return anchors
-
-
-# ── classificação e mesclagem de linhas ────────────────────────────────────────
-
-def _classify_and_merge_lines(
-    lines:       dict[float, list[dict]],
-    sorted_tops: list[float],
-) -> list[dict]:
-    """
-    Classifica linhas por CONTEÚDO e mescla linhas adjacentes que formam
-    uma única linha lógica.
-
-    Padrões:
-      A: label → values → label  (span pequeno → uma linha)
-      B: label → values           (label acima dos valores)
-      C: values → label           (label abaixo dos valores, mesma linha física)
-      D: data completo + values→label adjacentes → duas linhas distintas
-      E: label (+ label adjacente) → subheader
-    """
-    median_sp = _median_line_spacing(lines, sorted_tops)
-    threshold = median_sp * 0.5     # linhas dentro de 50% do espaçamento → mesma linha lógica
-
-    classified = [
-        {"top": t, "words": lines[t], "type": _classify_line_by_content(lines[t])}
-        for t in sorted_tops
-    ]
-
-    merged = []
-    i = 0
-    while i < len(classified):
-        cur  = classified[i]
-        nxt  = classified[i+1] if i+1 < len(classified) else None
-        nxt2 = classified[i+2] if i+2 < len(classified) else None
-
-        d01  = (nxt["top"]  - cur["top"]) if nxt         else 9999.
-        d12  = (nxt2["top"] - nxt["top"]) if (nxt and nxt2) else 9999.
-        span = (nxt2["top"] - cur["top"]) if (nxt and nxt2) else 9999.
-
-        # A: label → values → label (span pequeno)
-        if (cur["type"] == "label" and
-                nxt  and nxt["type"]  == "values" and
-                nxt2 and nxt2["type"] == "label" and
-                span <= threshold * 2):
-            merged.append({"words": cur["words"] + nxt["words"] + nxt2["words"],
-                           "type": "data", "top": cur["top"]})
-            i += 3; continue
-
-        # B: label → values (delta pequeno)
-        if (cur["type"] == "label" and
-                nxt and nxt["type"] == "values" and d01 <= threshold):
-            merged.append({"words": cur["words"] + nxt["words"],
-                           "type": "data", "top": cur["top"]})
-            i += 2; continue
-
-        # C: values → label (delta pequeno)
-        if (cur["type"] == "values" and
-                nxt and nxt["type"] == "label" and d01 <= threshold):
-            merged.append({"words": cur["words"] + nxt["words"],
-                           "type": "data", "top": cur["top"]})
-            i += 2; continue
-
-        # D: linha data completa + values+label adjacentes formam outra linha
-        # ex: Treasury com valores próprios + Gestão de Patrimônio abaixo
-        if (cur["type"] == "data" and
-                nxt  and nxt["type"]  == "values" and
-                nxt2 and nxt2["type"] == "label" and d12 <= threshold):
-            merged.append({"words": cur["words"],
-                           "type": "data", "top": cur["top"]})
-            merged.append({"words": nxt["words"] + nxt2["words"],
-                           "type": "data", "top": nxt["top"]})
-            i += 3; continue
-
-        # E: label sem values adjacente → subheader
-        if cur["type"] == "label":
-            if nxt and nxt["type"] == "label" and d01 <= threshold:
-                merged.append({"words": cur["words"] + nxt["words"],
-                               "type": "subheader", "top": cur["top"]})
-                i += 2; continue
-            merged.append({"words": cur["words"], "type": "subheader", "top": cur["top"]})
-            i += 1; continue
-
-        merged.append(cur)
-        i += 1
-
-    return merged
-
-
-# ── montagem de linha ──────────────────────────────────────────────────────────
-
-def _build_row(
-    words:          list[dict],
-    col_anchors:    list[float],
-    label_zone_end: float,
-    use_position:   bool = False,
-) -> list[str]:
-    """
-    use_position=True  → header: usa x0 para atribuir coluna
-    use_position=False → dados: usa tipo de conteúdo da palavra
-      texto   → col 0 (label)
-      numérico → âncora mais próxima → col 1+
-    """
-    row = [""] * (len(col_anchors) + 1)
-
-    for w in sorted(words, key=lambda w: w["x0"]):
-        text = w["text"].strip()
-        if not text:
-            continue
-
-        if use_position:
-            if w["x0"] < label_zone_end:
-                row[0] = (row[0] + " " + text).strip()
-            else:
-                col = min(range(len(col_anchors)),
-                          key=lambda i: abs(col_anchors[i] - w["x0"])) + 1
-                row[col] = (row[col] + " " + text).strip()
-        else:
-            if _word_content_type(text) == "label":
-                row[0] = (row[0] + " " + text).strip()
-            else:
-                col = min(range(len(col_anchors)),
-                          key=lambda i: abs(col_anchors[i] - w["x0"])) + 1
-                row[col] = (row[col] + " " + text).strip()
-
-    return row
 
 
 # ── extração principal ─────────────────────────────────────────────────────────
@@ -459,7 +290,6 @@ def _build_row(
 def _extract_financial_table(
     page:        pdfplumber.page.Page, # type: ignore
     bbox:        PageBBox,
-    y_threshold: float = 3.0,
 ) -> list[list[str]] | None:
     cropped = page.crop((
         max(bbox.x_start, 0), max(bbox.y_start, 0),
@@ -471,49 +301,8 @@ def _extract_financial_table(
     if not words:
         return None
 
-    lines: dict[float, list[dict]] = {}
-    for w in words:
-        top = round(w["top"] / y_threshold) * y_threshold
-        lines.setdefault(top, []).append(w)
+    return build_grid(words)
 
-    sorted_tops = sorted(lines.keys())
-
-    # header: primeira linha com palavra iniciando em dígito
-    def is_numeric_header(lw: list[dict]) -> bool:
-        return any(w["text"] and w["text"][0].isdigit() for w in lw)
-
-    header_top     = next((t for t in sorted_tops if is_numeric_header(lines[t])), sorted_tops[0])
-    label_zone_end = _infer_label_zone_end(lines[header_top])
-    col_anchors    = _infer_col_anchors(lines[header_top], label_zone_end)
-
-    if not col_anchors:
-        return None
-
-    # classifica e mescla apenas as linhas de conteúdo (sem o header)
-    non_header_tops = [t for t in sorted_tops if t != header_top]
-    logical_lines   = _classify_and_merge_lines(lines, non_header_tops)
-
-    n_cols    = len(col_anchors) + 1
-    rows:     list[list[str]] = []
-
-    # header (posição)
-    rows.append(_build_row(lines[header_top], col_anchors, label_zone_end, use_position=True))
-
-    # conteúdo (conteúdo semântico)
-    for line in logical_lines:
-        if line["type"] == "subheader":
-            text = " ".join(
-                w["text"] for w in sorted(line["words"], key=lambda w: w["x0"])
-                if w["text"].strip()
-            )
-            rows.append([text] + [""] * (n_cols - 1))
-        else:
-            rows.append(_build_row(line["words"], col_anchors, label_zone_end))
-
-    return rows if len(rows) >= 2 else None
-
-
-import re
 
 def _score_table_confidence(
     rows:      list[list[str]],
@@ -599,7 +388,10 @@ def _extract_table_from_bbox(
 
     confidence, note = _score_table_confidence(rows, row_types)
 
+    header = " ".join(" ".join(row) for row in rows[:3])
+    caption = page.crop((0, max(y0 - _CAPTION_HEIGHT, 0), page.width, y0)).extract_text() if y0 > 1 else ""
     return {
+        "unit":       detect_unit(header, caption or "", page.extract_text() or ""),
         "markdown":   _rows_to_markdown(rows), # type: ignore
         "confidence": confidence,
         "note":       note,

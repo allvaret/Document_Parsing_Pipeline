@@ -91,17 +91,6 @@ PERIOD_PATTERNS: list[str] = [
     r"\b(\d+[Mm]\d{2,4})\b",          # 9M25
 ]
 
-# Valor monetário: "R$ 400,1 milhões", "R$ 1 bi"
-CURRENCY_PATTERN: str = (
-    r"R\$\s*[\d.,]+\s*(?:mil|milh[oõ]es|milh[aã]o|bi(?:lh[oõ]es|lh[aã]o)?)"
-)
-
-# Percentual: "32,6%", "-8,5%"
-PERCENTAGE_PATTERN: str = r"-?[\d.,]+\s*%"
-
-# Número com formato BR: "400,1", "3.582,2", "130,5"
-BR_NUMBER_PATTERN: str = r"-?[\d.]+,\d+"
-
 
 # ---------------------------------------------------------------------------
 # Limites e Defaults
