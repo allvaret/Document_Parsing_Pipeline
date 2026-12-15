@@ -252,6 +252,20 @@ export interface components {
             /** Periodo */
             periodo: string | null;
         };
+        /**
+         * HeuristicHolding
+         * @description Se o relatório é de uma holding e por quê (`origem`: manual | busca).
+         */
+        HeuristicHolding: {
+            /** Marcada */
+            marcada: boolean;
+            /** Motivos */
+            motivos: string[];
+            /** Origem */
+            origem: string;
+            /** Pontos */
+            pontos: number;
+        };
         /** HeuristicIndicator */
         HeuristicIndicator: {
             /** Nome */
@@ -262,6 +276,18 @@ export interface components {
             valor: string | null;
             /** Variacao */
             variacao: string | null;
+        };
+        /**
+         * HeuristicInvestee
+         * @description Empresa investida e seus indicadores (hoje: a contribuição ao resultado da holding).
+         */
+        HeuristicInvestee: {
+            /** Indicadores */
+            indicadores: components["schemas"]["HeuristicIndicator"][];
+            /** Nome */
+            nome: string;
+            /** Origem */
+            origem: string;
         };
         /** HeuristicObservations */
         HeuristicObservations: {
@@ -292,8 +318,22 @@ export interface components {
         /** HeuristicSummary */
         HeuristicSummary: {
             header: components["schemas"]["HeuristicHeader"];
+            /**
+             * @default {
+             *       "marcada": false,
+             *       "motivos": [],
+             *       "origem": "busca",
+             *       "pontos": 0
+             *     }
+             */
+            holding: components["schemas"]["HeuristicHolding"];
             /** Indicadores */
             indicadores: components["schemas"]["HeuristicIndicator"][];
+            /**
+             * Investidas
+             * @default []
+             */
+            investidas: components["schemas"]["HeuristicInvestee"][];
             observacoes: components["schemas"]["HeuristicObservations"];
             /** Principais Assuntos */
             principais_assuntos: components["schemas"]["HeuristicTopic"][];
