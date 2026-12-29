@@ -4,18 +4,15 @@ IndicatorExtractor — Extrai KPIs financeiros de tabelas e textos via regex.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 
 from .metric_labels import MetricSpec, match_metric
 from .models import ContentItem, Indicator, Section
+from .scope import classify
 from resumo.periods import Period, parse_period
 from .text_metrics import find_in_text
 from .table_view import Column, TableView, build_view, cell_kind, infer_period
 
-
-# Seção de resultado POR segmento: "Lucro operacional" ali é o do segmento, não o consolidado.
-_SEGMENT_TITLE = re.compile(r"\bsegmentos?\b|por neg[óo]cios?\b|por [áa]rea", re.IGNORECASE)
 
 
 @dataclass
@@ -71,7 +68,7 @@ class IndicatorExtractor:
 
         found_names = {c.indicator.nome for c in candidates}
         for sec_idx, section in enumerate(sections):
-            if _SEGMENT_TITLE.search(section.title):
+            if not classify(section).consolidated:
                 continue
             for text in section.texts:
                 for name, value, variation in find_in_text(text, found_names):
@@ -93,8 +90,8 @@ class IndicatorExtractor:
     def _views(sections: tuple[Section, ...]) -> list[tuple[int, Section, ContentItem, TableView]]:
         views: list[tuple[int, Section, ContentItem, TableView]] = []
         for sec_idx, section in enumerate(sections):
-            if _SEGMENT_TITLE.search(section.title):
-                continue          # dado de um segmento não é o da empresa (E&P, Refino...)
+            if not classify(section).consolidated:
+                continue          # dado de segmento/investida não é o da empresa
             for item in section.table_items:
                 view = build_view(item.markdown)
                 if view is not None:
