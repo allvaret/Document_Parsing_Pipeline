@@ -162,3 +162,20 @@ def test_texto_que_nao_e_fila_de_periodos_nao_vira_cabecalho():
     assert header_from_text("Destaques Financeiros (R$ milhões)", 4) is None
     assert header_from_text("1T26 1T25 VAR. % Destaques", 5) is None      # nº de colunas não bate
     assert header_from_text("1T26 1T25 VAR. % Destaques", 4) == ["", "1T26", "1T25", "VAR. %"]
+
+
+def _only_text(*texts):
+    from resumo.summarizer.models import ContentItem
+    return (Section("Destaques", 4, Confidence.HIGH, tuple(
+        ContentItem(ContentType.TEXT, Confidence.HIGH, text=t) for t in texts)),)
+
+
+def test_holding_nao_aceita_do_texto_a_eficiencia_de_uma_investida():
+    """Itaúsa: 'Índice de Eficiência de 37,5% no consolidado' é do Itaú Unibanco."""
+    sections = _only_text(
+        "Índice de Eficiência de 37,5% no consolidado e 35,6% no Brasil.",
+        "O lucro líquido foi de R$ 4,9 bilhões no trimestre.")
+    comum = {i.nome for i in IndicatorExtractor.extract(sections, period="3T26")}
+    holding = {i.nome for i in IndicatorExtractor.extract(sections, period="3T26", holding=True)}
+    assert comum == {"Índice de Eficiência", "Lucro Líquido"}
+    assert holding == {"Lucro Líquido"}      # o texto ainda fornece o lucro da própria holding

@@ -194,8 +194,7 @@
       {
         "metric": "Índice de Eficiência",
         "reason": "37,5% é o do Itaú Unibanco, citado em texto",
-        "source": "p4 e p12 (Itaú Unibanco)",
-        "known_failure": "escopo: texto sobre investida lido como da holding"
+        "source": "p4 e p12 (Itaú Unibanco)"
       }
     ]
   },
@@ -273,7 +272,7 @@
         "period": "3T26",
         "page": 4,
         "source_quote": "Lucro líquido gerencial recorrente 2.561.929 2.151.702 2.432.098 (5,1) 13,0",
-        "known_failure": "a Tabela 1 (p4) chega do parser como texto; sai a frase 'R$2,4 bilhões' em vez de 2.432.098"
+        "known_failure": "a Tabela 1 (p4) chega do parser como texto corrido e o item de texto não guarda a página; sai a frase 'R$2,4 bilhões' (página da seção) em vez de 2.432.098"
       },
       {
         "metric": "Patrimônio Líquido",

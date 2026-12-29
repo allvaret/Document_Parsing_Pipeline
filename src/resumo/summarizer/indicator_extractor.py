@@ -10,9 +10,15 @@ from .metric_labels import MetricSpec, match_metric
 from .models import ContentItem, ContentType, Indicator, Section
 from .scope import classify_sections, consolidated_texts, table_verdicts
 from resumo.periods import Period, parse_period
-from .text_metrics import find_in_text
+from .text_metrics import TEXT_METRICS, find_in_text
 from .table_view import Column, TableView, build_view, cell_kind, header_from_text, infer_period, inherit_columns, with_header
 
+
+
+# Numa holding o texto livre só fornece o que a holding tem de próprio. "Índice de Eficiência de
+# 37,5%" num tópico da Itaúsa é do Itaú Unibanco, e a frase não diz isso. As tabelas, que o
+# escopo já separa, continuam fornecendo qualquer métrica.
+_HOLDING_TEXT_METRICS = frozenset({"Lucro Líquido", "Patrimônio Líquido", "ROE"})
 
 
 @dataclass
@@ -30,6 +36,7 @@ class IndicatorExtractor:
         section_scores: dict[int, float] | None = None,
         period: str | None = None,
         own_names: frozenset[str] = frozenset(),
+        holding: bool = False,
     ) -> list[Indicator]:
         """
         Extrai indicadores financeiros de tabelas e textos.
@@ -49,6 +56,7 @@ class IndicatorExtractor:
                     de período de cada tabela.
             own_names: nomes da própria empresa (`own_names.own_names(ticker)`); com eles, a
                     tabela cuja legenda nomeia outra entidade fica fora do consolidado.
+            holding: documento de holding; o texto livre só fornece `_HOLDING_TEXT_METRICS`.
         """
         section_scores = section_scores or {}
 
@@ -72,6 +80,8 @@ class IndicatorExtractor:
                     ind, (rank, tier, page, -section_scores.get(sec_idx, 0.0), order)))
 
         found_names = {c.indicator.nome for c in candidates}
+        if holding:
+            found_names |= {m.name for m in TEXT_METRICS} - _HOLDING_TEXT_METRICS
         scopes = classify_sections(sections, own_names)
         for sec_idx, section in enumerate(sections):
             for text in consolidated_texts(section, scopes[sec_idx]):
