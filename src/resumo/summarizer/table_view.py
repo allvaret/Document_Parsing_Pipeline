@@ -118,6 +118,17 @@ def build_view(markdown: str) -> TableView | None:
     return TableView(columns=columns, rows=data, header=header)
 
 
+def inherit_columns(view: TableView, previous: TableView | None) -> TableView:
+    """Fragmento sem cabeçalho (primeira linha toda vazia) usa as colunas da tabela que o
+    antecede, se tiver o mesmo número de células. O parser parte a tabela em pedaços e só o
+    primeiro leva o cabeçalho ("Set/25 | Jun/26 | Set/26"); sem isso o pedaço seria lido
+    pela posição, e a primeira coluna de um balanço datado é a mais antiga."""
+    if (previous is None or view.columns or any(view.header)
+            or len(view.header) != len(previous.header)):
+        return view
+    return TableView(columns=previous.columns, rows=view.rows, header=previous.header)
+
+
 def clean_label(label: str) -> str:
     """Rótulo sem nota de rodapé ('Lucro Líquido1', 'Receita Líquida²', 'EBITDA (1)')."""
     text = re.sub(r"\s*\(%\)", "", label.strip())

@@ -95,3 +95,40 @@ def test_texto_so_entra_quando_nenhuma_tabela_trouxe_a_metrica():
     got = {i.nome: i for i in IndicatorExtractor.extract((section,), period="3T26")}
     assert got["EBITDA"].valor == "3.327"                                  # tabela vence o texto
     assert (got["Lucro Líquido"].valor, got["Lucro Líquido"].variacao) == ("US$ 1,3 bilhão", "-54%")
+
+
+def test_fragmento_sem_cabecalho_herda_as_colunas_do_balanco_datado():
+    """BB Seguridade p10: o parser parte o balanço; só o 1º pedaço leva 'Set/25 | Jun/26 | Set/26'.
+    Sem herdar as colunas, valeria a primeira (a mais antiga, 11.751.825)."""
+    head = ("| R$ mil | Set/25 | Jun/26 | Set/26 | s/Set/25 | s/Jun/26 |\n"
+            "| --- | --- | --- | --- | --- | --- |\n"
+            "| Ativo | 11.770.639 | 13.300.996 | 12.144.911 | 3,2 | (8,7) |")
+    fragment = ("|  |  |  |  |  |  |\n| --- | --- | --- | --- | --- | --- |\n"
+                "| Patrimônio líquido | 11.751.825 | 9.435.098 | 12.125.251 | 3,2 | 28,5 |")
+    found = _extract((head, 10), (fragment, 10))
+    assert found["Patrimônio Líquido"].valor == "12.125.251"
+    assert found["Patrimônio Líquido"].variacao == "3,2"
+
+
+def test_fragmento_de_outra_pagina_nao_herda_colunas():
+    head = ("| R$ mil | Set/25 | Jun/26 | Set/26 | s/Set/25 | s/Jun/26 |\n"
+            "| --- | --- | --- | --- | --- | --- |\n"
+            "| Ativo | 11.770.639 | 13.300.996 | 12.144.911 | 3,2 | (8,7) |")
+    fragment = ("|  |  |  |  |  |  |\n| --- | --- | --- | --- | --- | --- |\n"
+                "| Patrimônio líquido | 11.751.825 | 9.435.098 | 12.125.251 | 3,2 | 28,5 |")
+    found = _extract((head, 10), (fragment, 11))
+    assert found["Patrimônio Líquido"].valor != "12.125.251"
+
+
+def test_lucro_gerencial_recorrente_da_holding_e_o_lucro_liquido():
+    table = ("| R$ mil | 3T25 | 2T26 | 3T26 | s/3T25 | s/2T26 |\n| --- | --- | --- | --- | --- | --- |\n"
+             "| Lucro líquido gerencial recorrente | 2.561.929 | 2.151.702 | 2.432.098 | (5,1) | 13,0 |")
+    found = _extract((table, 4))
+    assert found["Lucro Líquido"].valor == "2.432.098"
+    assert found["Lucro Líquido"].variacao == "-5,1"
+
+
+def test_lucro_liquido_recorrente_simples_continua_fora():
+    table = ("| R$ milhões | 3T26 | 3T25 | Δ |\n| --- | --- | --- | --- |\n"
+             "| Lucro Líquido Recorrente | 25 | 46 | -44,8% |")
+    assert "Lucro Líquido" not in _extract((table, 3))

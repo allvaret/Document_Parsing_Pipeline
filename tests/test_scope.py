@@ -90,3 +90,73 @@ def test_texto_de_investida_nao_vira_metrica_da_empresa():
         _text("Celulose Solúvel (DWP): Receita Líquida de R$ 816 milhões e EBITDA de R$ 404 milhões"),
     ))
     assert IndicatorExtractor.extract((annex,), period="3T26") == []
+
+
+# ---- legenda "Tabela N – Entidade | Demonstração" (BB Seguridade) ----
+
+from resumo.summarizer.own_names import is_own, normalize
+
+_OWN = frozenset({"bb seguridade", "bb seguridade participacoes"})
+
+
+def _captioned(caption, markdown=_TABLE):
+    return Section("Balanço Patrimonial", 49, Confidence.HIGH, (_text(caption), _table(markdown)))
+
+
+def test_legenda_de_investida_tira_a_tabela_do_consolidado():
+    section = _captioned("Tabela 47 – Brasildental | Demonstração do resultado Fluxo Trimestral")
+    (verdict,) = classify_tables(section, _OWN)
+    assert verdict.scope is Scope.INVESTEE
+    assert "Brasildental" in verdict.reason
+
+
+def test_legenda_da_propria_empresa_continua_consolidada():
+    section = _captioned("Tabela 61 – BB Seguridade | Balanço patrimonial R$ mil")
+    assert classify_tables(section, _OWN)[0].consolidated
+
+
+def test_legenda_sem_nome_da_empresa_nao_decide_nada():
+    """Sem `own` não dá para dizer que o sujeito é outra entidade: sinal desligado."""
+    section = _captioned("Tabela 47 – Brasildental | Demonstração do resultado")
+    assert classify_tables(section)[0].consolidated
+
+
+def test_legenda_sem_barra_nao_vira_sujeito():
+    section = _captioned("Tabela 5 – Balanço patrimonial R$ mil Set/25 Jun/26")
+    assert classify_tables(section, _OWN)[0].consolidated
+
+
+def test_proxima_legenda_da_empresa_encerra_a_anterior():
+    section = Section("Anexo", 49, Confidence.HIGH, (
+        _text("Tabela 47 – Brasildental | Demonstração do resultado"), _table(),
+        _text("Tabela 61 – BB Seguridade | Demonstração do resultado"), _table(),
+    ))
+    first, second = classify_tables(section, _OWN)
+    assert first.scope is Scope.INVESTEE and second.consolidated
+
+
+def test_subsidiaria_com_sufixo_nao_e_a_propria_empresa():
+    own = frozenset({"cemig"})
+    assert is_own("Cemig", own) and not is_own("Cemig D", own) and not is_own("Cemig GT", own)
+    assert normalize("BB Seguridade Participações S.A.") == "bb seguridade participacoes"
+
+
+def test_extrator_com_nomes_ignora_tabela_de_investida():
+    section = _captioned("Tabela 47 – Brasildental | Demonstração do resultado")
+    assert IndicatorExtractor.extract((section,), period="3T26", own_names=_OWN) == []
+    assert [i.nome for i in IndicatorExtractor.extract((section,), period="3T26")] == [
+        "Receita Total"]
+
+
+def test_legenda_vale_ate_a_proxima_mesmo_em_outra_secao():
+    """BB: a tabela da BB Corretora fecha uma seção; o texto sobre ela abre a seguinte."""
+    from resumo.summarizer.scope import classify_sections
+    first = Section("Resultado", 52, Confidence.HIGH, (
+        _text("Tabela 50 – BB Corretora | Demonstração do resultado"), _table()))
+    second = Section("Lucro Líquido", 53, Confidence.HIGH, (
+        _text("a margem líquida teve retração"), _table()))
+    third = Section("Brasilseg", 54, Confidence.HIGH, (
+        _text("Tabela 62 – BB Seguridade | Demonstração do resultado"), _table()))
+    scopes = classify_sections((first, second, third), _OWN)
+    assert [v.scope for v in scopes[1]] == [Scope.INVESTEE, Scope.INVESTEE]
+    assert [v.consolidated for v in scopes[2]] == [True, True]

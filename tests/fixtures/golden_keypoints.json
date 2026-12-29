@@ -274,7 +274,7 @@
         "period": "3T26",
         "page": 4,
         "source_quote": "Lucro líquido gerencial recorrente 2.561.929 2.151.702 2.432.098 (5,1) 13,0",
-        "known_failure": "pega o lucro da Brasilseg (p61, 1.135.799) em vez do gerencial da holding (p4)"
+        "known_failure": "a Tabela 1 (p4) chega do parser como texto; sai a frase 'R$2,4 bilhões' em vez de 2.432.098"
       },
       {
         "metric": "Patrimônio Líquido",
@@ -283,16 +283,14 @@
         "variation_base": "3T25",
         "period": "3T26",
         "page": 10,
-        "source_quote": "Patrimônio líquido 11.751.825 9.435.098 12.125.251 3,2 28,5",
-        "known_failure": "pega o PL da Brasilseg (p25/p62, 2.915.459) em vez do balanço da holding (p10, Tabela 5)"
+        "source_quote": "Patrimônio líquido 11.751.825 9.435.098 12.125.251 3,2 28,5"
       }
     ],
     "forbidden": [
       {
         "metric": "Margem Líquida",
         "reason": "62,8% é a margem da BB Corretora (p54), não da holding",
-        "source": "p54 Tabela 51 – BB Corretora",
-        "known_failure": "escopo: tabela de investida lida como consolidada"
+        "source": "p54 Tabela 51 – BB Corretora"
       },
       {
         "metric": "Resultado Operacional",
@@ -300,8 +298,7 @@
           "6.907"
         ],
         "reason": "6.907 é o da Brasildental (p50), não da holding",
-        "source": "p50 Tabela 47 – Brasildental",
-        "known_failure": "escopo: tabela de investida lida como consolidada"
+        "source": "p50 Tabela 47 – Brasildental"
       }
     ]
   },

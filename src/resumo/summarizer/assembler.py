@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from .holding import HoldingDetector, manual_mark
 from .indicator_extractor import IndicatorExtractor
+from .own_names import own_names
 from .investees import find_investees
 from .metadata_extractor import MetadataExtractor
 from .models import ExecutiveSummary
@@ -63,7 +64,8 @@ class SummaryAssembler:
             rs.section_index: rs.relevance_score for rs in ranked_sections
         }
         indicators = IndicatorExtractor.extract(
-            doc.sections, section_scores, period=doc.metadata.period)
+            doc.sections, section_scores, period=doc.metadata.period,
+            own_names=own_names(ticker))
 
         # 6. Holding: só o documento marcado ganha a lista de investidas.
         target = IndicatorExtractor.target_period(doc.sections, doc.metadata.period)

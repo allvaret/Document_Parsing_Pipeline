@@ -40,7 +40,9 @@ METRICS: tuple[MetricSpec, ...] = (
     _spec("Lucro Líquido",
           (0, rf"^{_LUCRO}{_PERIODO} (?:atribuivel|atribuido)(?: aos? [\w ]+)?$"),
           (0, rf"^{_LUCRO}{_PERIODO} - acionistas[\w ]*$"),
-          (1, rf"^{_LUCRO}{_PERIODO}(?: consolidado)?$")),
+          (1, rf"^{_LUCRO}{_PERIODO}(?: consolidado)?$"),
+          # holding que reporta pelo resultado gerencial (BB Seguridade): é o lucro oficial dela
+          (1, rf"^{_LUCRO} gerencial(?: recorrente)?$")),
     _spec("EBITDA",
           (0, r"^ebitda ajustad[oa](?: total| consolidado)?$"),
           (1, r"^ebitda(?: total| consolidado)?$")),
