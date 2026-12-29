@@ -129,6 +129,34 @@ def inherit_columns(view: TableView, previous: TableView | None) -> TableView:
     return TableView(columns=previous.columns, rows=view.rows, header=previous.header)
 
 
+_HEADER_TOKEN = rf"(?:{_P}|var\.?\s*(?:a/a|t/t)?\s*%?|[Δ∆]\s*(?:a/a|t/t|%)?)"
+_HEADER_RUN = re.compile(rf"^\s*((?:{_HEADER_TOKEN}\s*)+)", re.IGNORECASE)
+
+
+def header_from_text(text: str, cells: int) -> list[str] | None:
+    """Cabeçalho que o parser deixou num texto antes da tabela ("1T26 1T25 VAR. % Destaques
+    Operacionais"). Só vale se o texto COMEÇA com uma fila de períodos/variações e a fila tem
+    exatamente uma célula a menos que a tabela (a primeira é o rótulo); do contrário não
+    adivinha."""
+    run = _HEADER_RUN.match(text)
+    if not run:
+        return None
+    tokens = re.findall(_HEADER_TOKEN, run.group(1), flags=re.IGNORECASE)
+    tokens = [re.sub(r"\s+", " ", t).strip() for t in tokens]
+    if len(tokens) != cells - 1 or not any(find_periods(t) for t in tokens):
+        return None
+    return [""] + tokens
+
+
+def with_header(view: TableView, header: list[str] | None) -> TableView:
+    """Aplica um cabeçalho reconstruído a uma tabela de cabeçalho vazio."""
+    if header is None or view.columns or any(view.header) or len(header) != len(view.header):
+        return view
+    columns = _resolve_numerators(
+        [_classify_header(i, t) for i, t in enumerate(header) if i > 0 and t])
+    return TableView(columns=columns, rows=view.rows, header=header)
+
+
 def clean_label(label: str) -> str:
     """Rótulo sem nota de rodapé ('Lucro Líquido1', 'Receita Líquida²', 'EBITDA (1)')."""
     text = re.sub(r"\s*\(%\)", "", label.strip())

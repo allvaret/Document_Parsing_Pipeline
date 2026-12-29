@@ -347,8 +347,7 @@
         "variation_base": "1T25",
         "period": "1T26",
         "page": 3,
-        "source_quote": "Receita operacional líquida 10.462,5 9.844,2 6,3%",
-        "known_failure": "usa a tabela da p6, arredondada (10.463), em vez do quadro de destaques da p3"
+        "source_quote": "Receita operacional líquida 10.462,5 9.844,2 6,3%"
       },
       {
         "metric": "EBITDA",
@@ -357,8 +356,7 @@
         "variation_base": "1T25",
         "period": "1T26",
         "page": 3,
-        "source_quote": "EBITDA Ajustado 1.788,2 1.799,1 -0,6%",
-        "known_failure": "pega -161.050, coluna Holding de tabela por empresa (p24)"
+        "source_quote": "EBITDA Ajustado 1.788,2 1.799,1 -0,6%"
       },
       {
         "metric": "Lucro Líquido",
@@ -367,8 +365,7 @@
         "variation_base": "1T25",
         "period": "1T26",
         "page": 3,
-        "source_quote": "Lucro Líquido 979,0 1.038,7 -5,8%",
-        "known_failure": "usa a tabela da p6, arredondada (979), em vez do quadro de destaques da p3"
+        "source_quote": "Lucro Líquido 979,0 1.038,7 -5,8%"
       }
     ]
   }

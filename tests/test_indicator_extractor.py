@@ -132,3 +132,33 @@ def test_lucro_liquido_recorrente_simples_continua_fora():
     table = ("| R$ milhões | 3T26 | 3T25 | Δ |\n| --- | --- | --- | --- |\n"
              "| Lucro Líquido Recorrente | 25 | 46 | -44,8% |")
     assert "Lucro Líquido" not in _extract((table, 3))
+
+
+def _cemig_section():
+    from resumo.summarizer.models import ContentItem
+    empty = "|  |  |  |  |\n| --- | --- | --- | --- |\n"
+    t1 = ContentItem(ContentType.TEXT, Confidence.HIGH, text="1T26 1T25 VAR. % Destaques Operacionais")
+    a = ContentItem(ContentType.TABLE, Confidence.HIGH, page=3,
+                    markdown=empty + "| Energia distribuída (MWh) | 13.454.458 | 13.503.030 | -0,4% |")
+    t2 = ContentItem(ContentType.TEXT, Confidence.HIGH, text="Destaques Financeiros (R$ milhões)")
+    b = ContentItem(ContentType.TABLE, Confidence.HIGH, page=3, unit="R$ milhões",
+                    markdown=empty + "| Receita operacional líquida | 10.462,5 | 9.844,2 | 6,3% |\n"
+                                     "| EBITDA Ajustado | 1.788,2 | 1.799,1 | -0,6% |\n"
+                                     "| Lucro Líquido | 979,0 | 1.038,7 | -5,8% |")
+    return Section("Indicadores Financeiros e Operacionais", 3, Confidence.HIGH, (t1, a, t2, b))
+
+
+def test_cabecalho_deixado_em_texto_antes_da_tabela_e_reconstruido():
+    """Cemig 1T26: '1T26 1T25 VAR. %' veio como texto e as tabelas, sem cabeçalho, eram lidas
+    pela posição (e perdiam para tabelas de outras páginas)."""
+    found = {i.nome: i for i in IndicatorExtractor.extract((_cemig_section(),), period="1T26")}
+    assert found["Receita Total"].valor == "10.462,5" and found["Receita Total"].variacao == "6,3%"
+    assert found["EBITDA"].valor == "1.788,2" and found["EBITDA"].variacao == "-0,6%"
+    assert found["Lucro Líquido"].valor == "979,0"
+
+
+def test_texto_que_nao_e_fila_de_periodos_nao_vira_cabecalho():
+    from resumo.summarizer.table_view import header_from_text
+    assert header_from_text("Destaques Financeiros (R$ milhões)", 4) is None
+    assert header_from_text("1T26 1T25 VAR. % Destaques", 5) is None      # nº de colunas não bate
+    assert header_from_text("1T26 1T25 VAR. % Destaques", 4) == ["", "1T26", "1T25", "VAR. %"]

@@ -7,11 +7,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .metric_labels import MetricSpec, match_metric
-from .models import ContentItem, Indicator, Section
+from .models import ContentItem, ContentType, Indicator, Section
 from .scope import classify_sections, consolidated_texts, table_verdicts
 from resumo.periods import Period, parse_period
 from .text_metrics import find_in_text
-from .table_view import Column, TableView, build_view, cell_kind, infer_period, inherit_columns
+from .table_view import Column, TableView, build_view, cell_kind, header_from_text, infer_period, inherit_columns, with_header
 
 
 
@@ -101,10 +101,14 @@ class IndicatorExtractor:
             # dado de segmento/investida não é o da empresa: a tabela fora do consolidado
             # não entra (o motivo fica no veredito de `scope.classify_sections`)
             previous: tuple[int | None, TableView] | None = None   # (página, última com cabeçalho)
-            for item, verdict in zip(section.table_items, table_verdicts(section, scopes[sec_idx])):
+            before = IndicatorExtractor._text_before_tables(section)
+            for item, verdict, text in zip(
+                    section.table_items, table_verdicts(section, scopes[sec_idx]), before):
                 view = build_view(item.markdown)
                 if view is None:
                     continue
+                if text:
+                    view = with_header(view, header_from_text(text, len(view.header)))
                 if previous is not None and previous[0] == item.page:
                     view = inherit_columns(view, previous[1])
                 if view.has_periods:
@@ -113,6 +117,19 @@ class IndicatorExtractor:
                     continue
                 views.append((sec_idx, section, item, view))
         return views
+
+    @staticmethod
+    def _text_before_tables(section: Section) -> list[str | None]:
+        """Para cada tabela (ordem de `table_items`), o texto que vem logo antes dela."""
+        before: list[str | None] = []
+        last_text: str | None = None
+        for item in section.content:
+            if item.type == ContentType.TEXT and item.text:
+                last_text = item.text
+            elif item.type == ContentType.TABLE and item.markdown:
+                before.append(last_text)
+                last_text = None
+        return before
 
     @staticmethod
     def target_period(sections: tuple[Section, ...], period: str | None) -> Period | None:
