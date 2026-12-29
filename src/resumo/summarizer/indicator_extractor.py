@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 from .metric_labels import MetricSpec, match_metric
 from .models import ContentItem, Indicator, Section
-from .scope import classify
+from .scope import classify_tables, consolidated_texts
 from resumo.periods import Period, parse_period
 from .text_metrics import find_in_text
 from .table_view import Column, TableView, build_view, cell_kind, infer_period
@@ -68,9 +68,7 @@ class IndicatorExtractor:
 
         found_names = {c.indicator.nome for c in candidates}
         for sec_idx, section in enumerate(sections):
-            if not classify(section).consolidated:
-                continue
-            for text in section.texts:
+            for text in consolidated_texts(section):
                 for name, value, variation in find_in_text(text, found_names):
                     order += 1
                     candidates.append(_Candidate(
@@ -90,9 +88,11 @@ class IndicatorExtractor:
     def _views(sections: tuple[Section, ...]) -> list[tuple[int, Section, ContentItem, TableView]]:
         views: list[tuple[int, Section, ContentItem, TableView]] = []
         for sec_idx, section in enumerate(sections):
-            if not classify(section).consolidated:
-                continue          # dado de segmento/investida não é o da empresa
-            for item in section.table_items:
+            # dado de segmento/investida não é o da empresa: a tabela fora do consolidado
+            # não entra (o motivo fica no veredito de `scope.classify_tables`)
+            for item, verdict in zip(section.table_items, classify_tables(section)):
+                if not verdict.consolidated:
+                    continue
                 view = build_view(item.markdown)
                 if view is not None:
                     views.append((sec_idx, section, item, view))

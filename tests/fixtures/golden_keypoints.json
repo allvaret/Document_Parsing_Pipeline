@@ -185,14 +185,12 @@
       {
         "metric": "Receita Total",
         "reason": "a holding não tem receita; 2.336 é a Receita Líquida da Dexco",
-        "source": "p13 Dados Financeiros e Operacionais (Dexco)",
-        "known_failure": "escopo: tabela de investida lida como consolidada"
+        "source": "p13 Dados Financeiros e Operacionais (Dexco)"
       },
       {
         "metric": "EBITDA",
         "reason": "a holding não tem EBITDA; 1.583 é o da Copa Energia",
-        "source": "p17 (Copa Energia)",
-        "known_failure": "escopo: tabela de investida lida como consolidada"
+        "source": "p17 (Copa Energia)"
       },
       {
         "metric": "Índice de Eficiência",
