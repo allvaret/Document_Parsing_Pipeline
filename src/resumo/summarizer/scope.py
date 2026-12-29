@@ -54,6 +54,22 @@ _CAPTION = re.compile(
     r"despesas|receitas|detalhamento|lucro|fluxo|indicadores)", re.IGNORECASE)
 _ANY_CAPTION = re.compile(r"(?:tabela|quadro)\s+\d+\s*[–—-]", re.IGNORECASE)
 
+# Legenda "TABELA 8 – RESULTADOS DO RTC": resultado DE alguém. Só conta depois de o documento ter
+# aberto uma seção de segmento ("Resultados por segmento de negócio"), e não para o resultado do
+# período, do exercício ou o consolidado.
+_RESULT_OF = re.compile(
+    r"(?:tabela|quadro)\s+\d+\s*[–—-]\s*resultados?\s+d[aeo]s?\s+(?P<of>[^|\n]{2,80})",
+    re.IGNORECASE)
+_NOT_AN_ENTITY = re.compile(r"consolidad|per[íi]odo|exerc[íi]cio|trimestre|semestre|ano\b",
+                            re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class _State:
+    """O que vale ao entrar numa seção: a última legenda e se já houve seção de segmento."""
+    captioned: ScopeVerdict | None = None
+    segmented: bool = False
+
 
 def _title_verdict(section: Section) -> ScopeVerdict | None:
     if _SEGMENT_TITLE.search(section.title):
@@ -68,7 +84,7 @@ def classify(section: Section) -> ScopeVerdict:
     return _title_verdict(section) or _CONSOLIDATED
 
 
-def _caption_verdict(text: str, own: frozenset[str]) -> ScopeVerdict | None:
+def _caption_verdict(text: str, own: frozenset[str], segmented: bool) -> ScopeVerdict | None:
     """Veredito da ÚLTIMA legenda do texto (é a da tabela que vem a seguir). None = o texto
     não tem legenda; consolidado = tem legenda, e ela não nomeia outra entidade."""
     last = None
@@ -77,28 +93,23 @@ def _caption_verdict(text: str, own: frozenset[str]) -> ScopeVerdict | None:
     if last is None:
         return None
     named = _CAPTION.match(text, last)
-    if named and not is_own(named.group("subject"), own):
+    if own and named and not is_own(named.group("subject"), own):
         return ScopeVerdict(
             Scope.INVESTEE, f"legenda de outra entidade: {named.group('subject').strip()!r}")
+    result_of = _RESULT_OF.match(text, last)
+    if segmented and result_of and not _NOT_AN_ENTITY.search(result_of.group("of")):
+        return ScopeVerdict(
+            Scope.SEGMENT, f"legenda de resultado de segmento: {result_of.group('of').strip()!r}")
     return _CONSOLIDATED
 
 
-def classify_content(
-    section: Section, own: frozenset[str] = frozenset(), carried: ScopeVerdict | None = None,
-) -> tuple[list[ScopeVerdict], ScopeVerdict | None]:
-    """Escopo de cada item de `section.content` (mesma ordem) e a última legenda vigente.
-
-    `own`: nomes da própria empresa (`own_names`). Vazio desliga o sinal de legenda, porque
-    sem saber quem é a empresa não dá para dizer que o sujeito é outra.
-    `carried`: legenda vigente ao entrar na seção. Uma legenda vale até a próxima, e a
-    seguinte pode estar em outra seção (o texto da BB Corretora vem depois da sua tabela).
-
-    Um cabeçalho de investidas no texto vale para o que vem depois dele na mesma seção (o
-    parser nem sempre abre seção nova para o anexo: a Itaúsa traz as investidas em "Anexos").
-    """
+def _walk(
+    section: Section, own: frozenset[str], state: _State
+) -> tuple[list[ScopeVerdict], _State]:
     base = _title_verdict(section)
+    in_segment = base is not None and base.scope is Scope.SEGMENT
     running: ScopeVerdict | None = None     # cabeçalho de investidas: vale até o fim da seção
-    captioned = carried                     # última legenda: vale até a próxima
+    captioned = state.captioned             # última legenda: vale até a próxima
     verdicts: list[ScopeVerdict] = []
     for item in section.content:
         if item.type == ContentType.TEXT and item.text:
@@ -106,20 +117,36 @@ def classify_content(
             if match:
                 running = ScopeVerdict(
                     Scope.INVESTEE, f"cabeçalho de investidas: {match.group(0).strip()!r}")
-            if own:
-                captioned = _caption_verdict(item.text, own) or captioned
+            captioned = _caption_verdict(
+                item.text, own, state.segmented or in_segment) or captioned
         verdicts.append(base or running or captioned or _CONSOLIDATED)
-    return verdicts, captioned
+    # Só a legenda de investida atravessa a seção (o texto sobre a tabela vem depois dela);
+    # a de segmento vale na seção em que apareceu: a seguinte pode voltar ao consolidado.
+    carried = captioned if captioned is not None and captioned.scope is Scope.INVESTEE else None
+    return verdicts, _State(carried, state.segmented or in_segment)
+
+
+def classify_content(section: Section, own: frozenset[str] = frozenset()) -> list[ScopeVerdict]:
+    """Escopo de cada item de `section.content` (mesma ordem), para uma seção isolada.
+
+    `own`: nomes da própria empresa (`own_names`). Vazio desliga o sinal de legenda de
+    entidade, porque sem saber quem é a empresa não dá para dizer que o sujeito é outra.
+    Um cabeçalho de investidas no texto vale para o que vem depois dele na mesma seção (o
+    parser nem sempre abre seção nova para o anexo: a Itaúsa traz as investidas em "Anexos").
+    """
+    return _walk(section, own, _State())[0]
 
 
 def classify_sections(
     sections: tuple[Section, ...], own: frozenset[str] = frozenset(),
 ) -> list[list[ScopeVerdict]]:
-    """`classify_content` de cada seção, passando a legenda vigente de uma para a outra."""
-    carried: ScopeVerdict | None = None
+    """Escopo de cada item de cada seção. Uma legenda vale até a próxima, e a seguinte pode
+    estar em outra seção (o texto da BB Corretora vem depois da sua tabela); e só depois de uma
+    seção de segmento as legendas "Resultados do X" passam a ser de segmento."""
+    state = _State()
     out: list[list[ScopeVerdict]] = []
     for section in sections:
-        verdicts, carried = classify_content(section, own, carried)
+        verdicts, state = _walk(section, own, state)
         out.append(verdicts)
     return out
 
@@ -138,4 +165,4 @@ def consolidated_texts(section: Section, verdicts: list[ScopeVerdict]) -> list[s
 
 def classify_tables(section: Section, own: frozenset[str] = frozenset()) -> list[ScopeVerdict]:
     """Atalho para uma seção isolada: o escopo de cada tabela."""
-    return table_verdicts(section, classify_content(section, own)[0])
+    return table_verdicts(section, classify_content(section, own))

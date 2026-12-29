@@ -160,3 +160,33 @@ def test_legenda_vale_ate_a_proxima_mesmo_em_outra_secao():
     scopes = classify_sections((first, second, third), _OWN)
     assert [v.scope for v in scopes[1]] == [Scope.INVESTEE, Scope.INVESTEE]
     assert [v.consolidated for v in scopes[2]] == [True, True]
+
+
+# ---- legenda "TABELA N – RESULTADOS DO X" depois de seção de segmento (Petrobras) ----
+
+def test_resultados_do_x_depois_de_secao_de_segmento_e_segmento():
+    from resumo.summarizer.scope import classify_sections
+    segmento = Section("Resultados por segmento de negócio", 16, Confidence.HIGH, (
+        _text("TABELA 7 - RESULTADO DA EXPLORAÇÃO E PRODUÇÃO"), _table()))
+    refino = Section("Refino, Transporte e Comercialização", 18, Confidence.HIGH, (
+        _text("TABELA 8 – RESULTADOS DO RTC"), _table()))
+    reconciliacao = Section("Reconciliação do EBITDA Ajustado", 20, Confidence.HIGH, (
+        _text("O EBITDA é um indicador calculado como sendo o lucro líquido"), _table()))
+    scopes = classify_sections((segmento, refino, reconciliacao))
+    assert [v.scope for v in scopes[1]] == [Scope.SEGMENT, Scope.SEGMENT]
+    assert "RTC" in scopes[1][0].reason
+    assert all(v.consolidated for v in scopes[2])      # a legenda de segmento não vaza
+
+
+def test_resultados_do_x_sem_secao_de_segmento_nao_decide_nada():
+    solo = Section("Destaques", 3, Confidence.HIGH, (
+        _text("TABELA 2 – RESULTADOS DO TRIMESTRE"), _table()))
+    assert classify_tables(solo)[0].consolidated
+
+
+def test_resultado_do_periodo_ou_consolidado_continua_consolidado():
+    from resumo.summarizer.scope import classify_sections
+    segmento = Section("Resultados por segmento", 16, Confidence.HIGH, ())
+    caso = Section("Demonstrações", 21, Confidence.HIGH, (
+        _text("TABELA 11 - RESULTADO DO PERÍODO CONSOLIDADO"), _table()))
+    assert classify_sections((segmento, caso))[1][1].consolidated

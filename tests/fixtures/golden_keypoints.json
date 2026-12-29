@@ -48,8 +48,7 @@
           "26.464"
         ],
         "reason": "26.464 é o lucro operacional do segmento RTC; o consolidado é outro (Tabela 11, p21)",
-        "source": "p18 TABELA 8 – RESULTADOS DO RTC",
-        "known_failure": "escopo: segmento sem a palavra 'segmento' no título"
+        "source": "p18 TABELA 8 – RESULTADOS DO RTC"
       }
     ]
   },
