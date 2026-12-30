@@ -34,6 +34,7 @@ from batch_helpers import (
     fake_narrate,
     fake_process,
 )
+from resumo.LLM.errors import SummaryRejectedError
 from resumo.LLM.summarize_pipeline import SummaryMode
 from resumo.result import file_sha256
 
@@ -342,6 +343,21 @@ def test_falha_do_llm_e_falha_so_daquele_pdf_e_nao_grava(pdf_dir, log_dir, temp_
     falha = next(x for x in ler_log(resumo.log_path) if x.get("status") == "falha")
     assert falha["file"] == PETRO and falha["error_type"] == "ValueError"
     assert "parse_s" in falha and "llm_s" in falha               # onde o tempo foi, mesmo na falha
+
+
+def test_resumo_reprovado_vai_para_o_log_e_nao_grava(pdf_dir, log_dir, temp_db, file_session):
+    def reprova(result, payload, provider):
+        raise SummaryRejectedError(["número fora do documento: 9,9"], "Lucro subiu 9,9%.")
+
+    resumo = run_batch(
+        pdf_dir, SummaryMode.LLM, session_factory=temp_db.factory, ticker_map=TICKER_MAP,
+        log_dir=log_dir, provider=FakeProvider(), process=fake_process(Chamadas()),
+        narrate=reprova, out=lambda _: None)
+
+    assert resumo.counts["falhas"] == 2 and contagem(file_session, Report) == 0
+    falha = next(x for x in ler_log(resumo.log_path) if x.get("status") == "falha")
+    assert falha["rejections"] == ["número fora do documento: 9,9"]
+    assert falha["rejected_text"] == "Lucro subiu 9,9%."
 
 
 def test_log_registra_paginas_e_tempo_de_parse(pdf_dir, log_dir, temp_db):

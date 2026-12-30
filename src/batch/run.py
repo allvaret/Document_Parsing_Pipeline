@@ -58,6 +58,7 @@ from db.session import (
     make_session_factory,
     prepare_schema,
 )
+from resumo.LLM.errors import SummaryRejectedError
 from resumo.LLM.factory import PROVIDERS, make_provider
 from resumo.LLM.provider import LLMProvider
 from resumo.LLM.summarize_pipeline import SummaryMode
@@ -279,6 +280,9 @@ def _narrate(result: ReportResult, payload: dict, rec: dict, ctx: _Ctx) -> Repor
     t0 = time.perf_counter()
     try:
         return ctx.narrate(result, payload, ctx.provider)
+    except SummaryRejectedError as e:      # o texto fica no log, para a revisão
+        rec.update(rejections=e.problems, rejected_text=e.text)
+        raise
     finally:
         rec["llm_s"] = round(time.perf_counter() - t0, 2)
         if stats:
