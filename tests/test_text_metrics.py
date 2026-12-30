@@ -43,3 +43,21 @@ def test_nao_confunde_metricas_parecidas(text):
 
 def test_ignora_o_que_ja_veio_de_tabela():
     assert find_in_text("O lucro líquido foi de R$ 5 bilhões.", {"Lucro Líquido"}) == []
+
+
+def test_rotulo_de_grafico_nao_vira_valor():
+    # BR Partners 3T26, p13: "21,6%" é rótulo de barra do 9M25; o valor está na frase
+    texto = ("Margem Líquida Lucro Líquido ROE  (%) 21,6% O ROE ficou em um patamar de 15,9% "
+             "no ano, ainda atribuindo um valor adicionado ( alpha) de 1,1 p.p. em relação a "
+             "Selic média do período.")
+    assert _get(texto, "ROE") == ("15,9%", None)
+
+
+@pytest.mark.parametrize("texto", [
+    # BR Partners 2T26, p13: o p.p. é o alpha sobre a Selic, não variação do ROE
+    "O ROE continuou num patamar elevado de 18,2%, 21,7% atribuindo um valor adicionado "
+    "( alpha) de 3,4 p.p. em relação a Selic média do período.",
+    "O ROE foi de 18,2%, 3,4 p.p. acima do CDI.",
+])
+def test_pp_contra_taxa_de_referencia_nao_e_variacao(texto):
+    assert _get(texto, "ROE") == ("18,2%", None)
