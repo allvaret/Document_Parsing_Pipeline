@@ -25,3 +25,12 @@ class LLMResponseError(LLMError):
 
 class LLMRateLimitError(LLMResponseError):
     """Cota do provedor esgotada (HTTP 429) mesmo depois das novas tentativas."""
+
+
+class SummaryRejectedError(LLMError):
+    """O texto foi gerado, mas reprovou na verificação (`resumo.LLM.verifier`)."""
+
+    def __init__(self, problems: list[str], text: str):
+        super().__init__("resumo reprovado: " + "; ".join(problems))
+        self.problems = problems
+        self.text = text

@@ -43,7 +43,7 @@ def attach_llm_summary(
         method=SummaryMode.LLM,
         model=provider.name,
         prompt_version=PROMPT_VERSION,
-        content=summarize_llm(payload, provider),
+        content=summarize_llm(payload, provider, result.keypoints, result.report.period),
         content_format="markdown",
     )
     return replace(result, summaries=(*result.summaries, record))

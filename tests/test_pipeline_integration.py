@@ -8,6 +8,7 @@ import pytest
 from resumo.extractor.section import build_section
 from resumo.LLM import summarize_pipeline
 from resumo.LLM.client import LLMUnavailableError
+from resumo.LLM.verifier import SECTIONS
 from resumo.LLM.summarize_pipeline import SummaryMode
 
 PDF = Path(__file__).resolve().parents[1] / "assets" / "readed" / "Earnings Release 3T25.pdf"
@@ -54,12 +55,15 @@ def test_modo_heuristico(ticker_map):
     assert result.missing_storage_keys() == []
 
 
+RESUMO_APROVADO = "\n".join(f"## {titulo}\nNão mencionado" for titulo in SECTIONS)
+
+
 class FakeProvider:
     """Provedor sem rede: devolve texto fixo e guarda os prompts recebidos."""
 
     name = "fake:modelo-1"
 
-    def __init__(self, texto="## Resumo falso"):
+    def __init__(self, texto=RESUMO_APROVADO):
         self.texto = texto
         self.prompts = []
 

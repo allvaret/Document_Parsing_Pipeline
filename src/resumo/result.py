@@ -37,7 +37,8 @@ HEURISTIC_MODEL = "heuristic"    # `model` do summary heurístico (não há mode
 # v2: seções em JSON compacto (sem indentação).
 # v3: o conteúdo das seções mudou (parser).
 # v4: o parser entrega tabelas sem bordas e cabeçalhos que antes viravam texto; páginas em base 1.
-PROMPT_VERSION = "prompt-v4"
+# v5: os keypoints vão no prompt, números copiados sem conversão e quatro títulos fixos.
+PROMPT_VERSION = "prompt-v5"
 
 
 class ReportType(str, Enum):
