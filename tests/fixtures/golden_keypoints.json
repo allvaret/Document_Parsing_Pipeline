@@ -271,8 +271,7 @@
         "variation_base": "3T25",
         "period": "3T26",
         "page": 4,
-        "source_quote": "Lucro líquido gerencial recorrente 2.561.929 2.151.702 2.432.098 (5,1) 13,0",
-        "known_failure": "a Tabela 1 (p4) chega do parser como texto corrido; sai a frase 'R$2,4 bilhões' (p4 certa) em vez de 2.432.098"
+        "source_quote": "Lucro líquido gerencial recorrente 2.561.929 2.151.702 2.432.098 (5,1) 13,0"
       },
       {
         "metric": "Patrimônio Líquido",
