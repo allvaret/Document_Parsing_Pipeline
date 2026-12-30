@@ -84,13 +84,14 @@ class IndicatorExtractor:
             found_names |= {m.name for m in TEXT_METRICS} - _HOLDING_TEXT_METRICS
         scopes = classify_sections(sections, own_names)
         for sec_idx, section in enumerate(sections):
-            for text in consolidated_texts(section, scopes[sec_idx]):
-                for name, value, variation in find_in_text(text, found_names):
+            for item in consolidated_texts(section, scopes[sec_idx]):
+                for name, value, variation in find_in_text(item.text, found_names):
                     order += 1
+                    page = item.page if item.page is not None else section.page
                     candidates.append(_Candidate(
                         Indicator(nome=name, valor=value, variacao=variation,
-                                  source_section=sec_idx, page=section.page),
-                        (9, 0, section.page, -section_scores.get(sec_idx, 0.0), order)))
+                                  source_section=sec_idx, page=page),
+                        (9, 0, page, -section_scores.get(sec_idx, 0.0), order)))
                     found_names.add(name)
 
         best: dict[str, _Candidate] = {}

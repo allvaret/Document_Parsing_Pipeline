@@ -40,6 +40,17 @@ _MIN_BLOCKS_SPARSE   = 2
 _MIN_TOTAL_CHARS     = 80
 
 
+class TextBlock(str):
+    """Texto corrido que lembra a página (0-based) de onde veio. É um `str`, então tudo que
+    já trata bloco de texto como string continua valendo."""
+    page: int | None = None
+
+    def __new__(cls, text: str, page: int | None = None):
+        obj = super().__new__(cls, text)
+        obj.page = page
+        return obj
+
+
 @dataclass
 class DocumentSection:
     title:  str
@@ -74,7 +85,7 @@ def build_sections(
         if current is not None and lines:
             text = " ".join(ln.text for ln in lines)
             if text.strip():
-                current.blocks.append(text)
+                current.blocks.append(TextBlock(text, region.page))
 
     return sections
 
@@ -107,7 +118,8 @@ def qualify_blocks(section: DocumentSection) -> List[dict]:
                 confidence = "low"
             else:
                 confidence = "high"
-            qualified.append({"type": "text", "confidence": confidence, "text": text})
+            qualified.append({"type": "text", "confidence": confidence, "text": text,
+                              "page": getattr(block, "page", None)})
         else:
             if not block.markdown.strip():
                 continue

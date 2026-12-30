@@ -12,7 +12,7 @@ import re
 from dataclasses import dataclass
 from enum import Enum
 
-from .models import ContentType, Section
+from .models import ContentItem, ContentType, Section
 from .own_names import is_own
 
 
@@ -157,9 +157,9 @@ def table_verdicts(section: Section, verdicts: list[ScopeVerdict]) -> list[Scope
             if item.type == ContentType.TABLE and item.markdown]
 
 
-def consolidated_texts(section: Section, verdicts: list[ScopeVerdict]) -> list[str]:
-    """Os textos da seção que valem para a empresa (mesma ordem de `section.texts`)."""
-    return [item.text for item, v in zip(section.content, verdicts)
+def consolidated_texts(section: Section, verdicts: list[ScopeVerdict]) -> list[ContentItem]:
+    """Os itens de texto da seção que valem para a empresa (com a página, quando o parser deu)."""
+    return [item for item, v in zip(section.content, verdicts)
             if item.type == ContentType.TEXT and item.text and v.consolidated]
 
 

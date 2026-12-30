@@ -194,3 +194,17 @@ def test_escopo_proibido(results, capsys):
         print("\nescopo proibido, erros conhecidos:\n" + "\n".join(lines))
     assert not violations, "métrica fora de escopo:\n" + "\n".join(violations)
     assert not fixed, f"escopo corrigido; remova known_failure de:\n" + "\n".join(fixed)
+
+
+def test_pagina_dos_erros_conhecidos(results):
+    """Um erro conhecido de valor não desculpa a página: ela vem do PDF e tem de bater.
+    (BB Lucro: o texto corrido da Tabela 1 está na p.4 e o item de texto agora guarda isso.)"""
+    present, out = results
+    wrong = []
+    for name, entry in present.items():
+        got = {k.metric: k for k in out[name].keypoints}
+        for expected in entry["keypoints"]:
+            keypoint = got.get(expected["metric"])
+            if expected.get("known_failure") and keypoint and keypoint.page != expected["page"]:
+                wrong.append(f"{name}: {expected['metric']} p{keypoint.page} (esperado p{expected['page']})")
+    assert not wrong, "\n".join(wrong)
