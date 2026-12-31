@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from .holding import HoldingDetector, manual_mark
 from .indicator_extractor import IndicatorExtractor
+from .own_names import own_names
 from .investees import find_investees
 from .metadata_extractor import MetadataExtractor
 from .models import ExecutiveSummary
@@ -58,14 +59,8 @@ class SummaryAssembler:
             rank_kwargs["top_n"] = top_n
         ranked_sections = SectionRanker.rank(doc.sections, topics, **rank_kwargs)
 
-        # 5. Extrair indicadores (com scores para deduplicação)
-        section_scores = {
-            rs.section_index: rs.relevance_score for rs in ranked_sections
-        }
-        indicators = IndicatorExtractor.extract(
-            doc.sections, section_scores, period=doc.metadata.period)
-
-        # 6. Holding: só o documento marcado ganha a lista de investidas.
+        # 5. Holding: só o documento marcado ganha a lista de investidas. Vem antes dos
+        # indicadores porque a marca muda o que o texto livre pode fornecer.
         target = IndicatorExtractor.target_period(doc.sections, doc.metadata.period)
         roster = find_investees(doc.sections, target)
         holding_info = HoldingDetector.detect(
@@ -73,6 +68,14 @@ class SummaryAssembler:
         investees = roster.investees if holding_info.marcada else []
         if holding_info.marcada and not investees:
             holding_info.motivos.append("marcada, mas nenhuma investida achada nas tabelas")
+
+        # 6. Extrair indicadores (com scores para deduplicação)
+        section_scores = {
+            rs.section_index: rs.relevance_score for rs in ranked_sections
+        }
+        indicators = IndicatorExtractor.extract(
+            doc.sections, section_scores, period=doc.metadata.period,
+            own_names=own_names(ticker), holding=holding_info.marcada)
 
         # 7. Construir observações
         observations = ObservationBuilder.build(doc.sections, topics, indicators)

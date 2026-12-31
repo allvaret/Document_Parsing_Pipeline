@@ -29,7 +29,9 @@ from resumo.LLM.summarize_pipeline import SummaryMode
 # v4: extrator lê a coluna do período (rótulo ancorado, % tipado, período inferido), tabelas sem
 # bordas e cabeçalhos entram no parser, e as páginas passam a base 1.
 # v5: documento de holding ganha `holding` (marcador) e `investidas` (contribuição de cada uma).
-HEURISTIC_VERSION = "heuristic-v5"
+# v6: escopo do consolidado (investida, segmento, outra entidade), tabelas sem bordas pelo
+# PyMuPDF, página do texto de origem, e ROE sem rótulo de gráfico nem alpha como variação.
+HEURISTIC_VERSION = "heuristic-v6"
 HEURISTIC_MODEL = "heuristic"    # `model` do summary heurístico (não há modelo)
 # Suba a versão sempre que mudar o texto enviado ao LLM (prompts.py ou a serialização).
 # v2: seções em JSON compacto (sem indentação).

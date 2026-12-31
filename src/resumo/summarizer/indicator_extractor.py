@@ -4,18 +4,21 @@ IndicatorExtractor — Extrai KPIs financeiros de tabelas e textos via regex.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 
 from .metric_labels import MetricSpec, match_metric
-from .models import ContentItem, Indicator, Section
+from .models import ContentItem, ContentType, Indicator, Section
+from .scope import classify_sections, consolidated_texts, table_verdicts
 from resumo.periods import Period, parse_period
-from .text_metrics import find_in_text
-from .table_view import Column, TableView, build_view, cell_kind, infer_period
+from .text_metrics import TEXT_METRICS, find_in_text
+from .table_view import Column, TableView, build_view, cell_kind, header_from_text, infer_period, inherit_columns, with_header
 
 
-# Seção de resultado POR segmento: "Lucro operacional" ali é o do segmento, não o consolidado.
-_SEGMENT_TITLE = re.compile(r"\bsegmentos?\b|por neg[óo]cios?\b|por [áa]rea", re.IGNORECASE)
+
+# Numa holding o texto livre só fornece o que a holding tem de próprio. "Índice de Eficiência de
+# 37,5%" num tópico da Itaúsa é do Itaú Unibanco, e a frase não diz isso. As tabelas, que o
+# escopo já separa, continuam fornecendo qualquer métrica.
+_HOLDING_TEXT_METRICS = frozenset({"Lucro Líquido", "Patrimônio Líquido", "ROE"})
 
 
 @dataclass
@@ -32,6 +35,8 @@ class IndicatorExtractor:
         sections: tuple[Section, ...],
         section_scores: dict[int, float] | None = None,
         period: str | None = None,
+        own_names: frozenset[str] = frozenset(),
+        holding: bool = False,
     ) -> list[Indicator]:
         """
         Extrai indicadores financeiros de tabelas e textos.
@@ -49,11 +54,16 @@ class IndicatorExtractor:
             section_scores: section_index -> relevance_score (último critério de desempate).
             period: período do relatório ("3T26", "9M26"); sem ele vale a primeira coluna
                     de período de cada tabela.
+            own_names: nomes da própria empresa (`own_names.own_names(ticker)`); com eles, a
+                    tabela cuja legenda nomeia outra entidade fica fora do consolidado.
+            holding: documento de holding; o texto livre só fornece `_HOLDING_TEXT_METRICS`.
         """
         section_scores = section_scores or {}
 
-        views = IndicatorExtractor._views(sections)
-        target = parse_period(period) or infer_period([v for *_, v in views])
+        views = IndicatorExtractor._views(sections, own_names)
+        # O período é fato do documento inteiro: infere de TODAS as tabelas, não só das
+        # consolidadas (poucas sobrariam para a regra "em duas ou mais tabelas").
+        target = IndicatorExtractor.target_period(sections, period)
 
         candidates: list[_Candidate] = []
         order = 0
@@ -70,16 +80,18 @@ class IndicatorExtractor:
                     ind, (rank, tier, page, -section_scores.get(sec_idx, 0.0), order)))
 
         found_names = {c.indicator.nome for c in candidates}
+        if holding:
+            found_names |= {m.name for m in TEXT_METRICS} - _HOLDING_TEXT_METRICS
+        scopes = classify_sections(sections, own_names)
         for sec_idx, section in enumerate(sections):
-            if _SEGMENT_TITLE.search(section.title):
-                continue
-            for text in section.texts:
-                for name, value, variation in find_in_text(text, found_names):
+            for item in consolidated_texts(section, scopes[sec_idx]):
+                for name, value, variation in find_in_text(item.text, found_names):
                     order += 1
+                    page = item.page if item.page is not None else section.page
                     candidates.append(_Candidate(
                         Indicator(nome=name, valor=value, variacao=variation,
-                                  source_section=sec_idx, page=section.page),
-                        (9, 0, section.page, -section_scores.get(sec_idx, 0.0), order)))
+                                  source_section=sec_idx, page=page),
+                        (9, 0, page, -section_scores.get(sec_idx, 0.0), order)))
                     found_names.add(name)
 
         best: dict[str, _Candidate] = {}
@@ -90,22 +102,51 @@ class IndicatorExtractor:
         return [c.indicator for c in best.values()]
 
     @staticmethod
-    def _views(sections: tuple[Section, ...]) -> list[tuple[int, Section, ContentItem, TableView]]:
+    def _views(
+        sections: tuple[Section, ...], own: frozenset[str] = frozenset(),
+        consolidated_only: bool = True,
+    ) -> list[tuple[int, Section, ContentItem, TableView]]:
         views: list[tuple[int, Section, ContentItem, TableView]] = []
+        scopes = classify_sections(sections, own)
         for sec_idx, section in enumerate(sections):
-            if _SEGMENT_TITLE.search(section.title):
-                continue          # dado de um segmento não é o da empresa (E&P, Refino...)
-            for item in section.table_items:
+            # dado de segmento/investida não é o da empresa: a tabela fora do consolidado
+            # não entra (o motivo fica no veredito de `scope.classify_sections`)
+            previous: tuple[int | None, TableView] | None = None   # (página, última com cabeçalho)
+            before = IndicatorExtractor._text_before_tables(section)
+            for item, verdict, text in zip(
+                    section.table_items, table_verdicts(section, scopes[sec_idx]), before):
                 view = build_view(item.markdown)
-                if view is not None:
-                    views.append((sec_idx, section, item, view))
+                if view is None:
+                    continue
+                if text:
+                    view = with_header(view, header_from_text(text, len(view.header)))
+                if previous is not None and previous[0] == item.page:
+                    view = inherit_columns(view, previous[1])
+                if view.has_periods:
+                    previous = (item.page, view)
+                if consolidated_only and not verdict.consolidated:
+                    continue
+                views.append((sec_idx, section, item, view))
         return views
+
+    @staticmethod
+    def _text_before_tables(section: Section) -> list[str | None]:
+        """Para cada tabela (ordem de `table_items`), o texto que vem logo antes dela."""
+        before: list[str | None] = []
+        last_text: str | None = None
+        for item in section.content:
+            if item.type == ContentType.TEXT and item.text:
+                last_text = item.text
+            elif item.type == ContentType.TABLE and item.markdown:
+                before.append(last_text)
+                last_text = None
+        return before
 
     @staticmethod
     def target_period(sections: tuple[Section, ...], period: str | None) -> Period | None:
         """Período-alvo do relatório: o da capa/identificação ou, sem ele, o inferido das
         tabelas. Compartilhado com `investees`, para as duas leituras usarem a mesma coluna."""
-        views = IndicatorExtractor._views(sections)
+        views = IndicatorExtractor._views(sections, consolidated_only=False)
         return parse_period(period) or infer_period([v for *_, v in views])
 
     @staticmethod

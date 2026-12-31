@@ -110,6 +110,7 @@ class InputValidator:
                 type=ContentType.TEXT,
                 confidence=Confidence.from_str(raw_item.get("confidence", "medium")),
                 text=text,
+                page=_one_based(raw_item.get("page")),
             )
         elif raw_type == "table":
             markdown = raw_item.get("markdown", "").strip()

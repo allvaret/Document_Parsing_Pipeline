@@ -4,7 +4,8 @@
 texto ele aparece como efeito ("impacto de R$ 164 milhões no patrimônio líquido"), quase nunca
 como o saldo. Regras (todas para NÃO adivinhar):
   - valor monetário exige moeda (R$ ou US$) e a unidade, quando citada, vem junto: "US$ 1,3 bilhão";
-  - métrica percentual (ROE, margem) usa o primeiro % depois do rótulo;
+  - métrica percentual (ROE, margem) usa o primeiro % depois do rótulo; "Rótulo (%)" é título
+    de gráfico e é pulado; p.p. contra Selic/CDI (alpha) não é variação;
   - `%` depois do valor é a VARIAÇÃO, nunca o valor, e só com o sinal dado por uma palavra
     ("54% menor" -> "-54%"); sem palavra de direção a variação fica vazia;
   - a busca para no fim da frase.
@@ -19,6 +20,12 @@ _SCALE = r"(?:milh(?:ões|oes|ão|ao)|bilh(?:ões|oes|ão|ao)|mil\b)"
 _MONEY = re.compile(rf"(?:R\$|US\$)\s*\d[\d.,]*(?:\s*{_SCALE})?", re.IGNORECASE)
 _PERCENT = re.compile(r"[-−]?\d[\d.,]*\s*%")
 _POINTS = re.compile(r"([-−+]?\d[\d.,]*)\s*p\.?p\.?(?!\w)", re.IGNORECASE)
+# "ROE (%) 21,6%" é título de gráfico seguido do rótulo de uma barra, de período desconhecido.
+_CHART_TITLE = re.compile(r"\s*\(\s*%\s*\)")
+# p.p. acima da Selic/CDI (o "alpha") é prêmio sobre a taxa, não variação contra outro período.
+_ALPHA = re.compile(r"\bal(?:ph|f)a\b", re.IGNORECASE)
+_OVER_RATE = re.compile(r"\s*(?:em\s+rela[çc][ãa]o|acima|abaixo|sobre)\s+(?:[aà]o?\s+|d[ao]\s+)?(?:selic|cdi)\b",
+                        re.IGNORECASE)
 _SENTENCE_END = re.compile(r"\.\s+[A-ZÀ-Ú]|;")
 _DOWN = re.compile(r"menor|inferior|queda|redu[çc][ãa]o|recuo|retra[çc][ãa]o|diminui|abaixo|\bca[íi]u|caiu", re.IGNORECASE)
 _UP = re.compile(r"maior|superior|alta\b|crescimento|aumento|avan[çc]o|expans[ãa]o|acima|cresceu|subiu", re.IGNORECASE)
@@ -71,6 +78,14 @@ def _signed_percent(window: str, start: int) -> str | None:
     return f"-{text}" if sign < 0 else text if sign > 0 else None
 
 
+def _points_variation(window: str, start: int) -> str | None:
+    points = _POINTS.search(window, start)
+    if (not points or _ALPHA.search(window, start, points.start())
+            or _OVER_RATE.match(window, points.end())):
+        return None
+    return f"{_clean_number(points.group(1))} p.p."
+
+
 def find_in_text(text: str, skip: set[str]) -> list[tuple[str, str, str | None]]:
     """[(métrica, valor, variação)] da primeira citação utilizável de cada métrica."""
     found: list[tuple[str, str, str | None]] = []
@@ -82,11 +97,12 @@ def find_in_text(text: str, skip: set[str]) -> list[tuple[str, str, str | None]]
             end = _SENTENCE_END.search(window)
             window = window[:end.start() + 1] if end else window
             if metric.percent:
+                if _CHART_TITLE.match(window):
+                    continue
                 value = _PERCENT.search(window)
                 if not value:
                     continue
-                points = _POINTS.search(window, value.end())
-                variation = f"{_clean_number(points.group(1))} p.p." if points else None
+                variation = _points_variation(window, value.end())
                 found.append((metric.name, _clean_number(re.sub(r"\s+", "", value.group(0))), variation))
             else:
                 value = _MONEY.search(window)

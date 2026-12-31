@@ -112,10 +112,12 @@ _MAX_HEADER_LINES = 3
 _HEADER_GAP = 14          # pontos: distância máxima entre linhas do cabeçalho e a tabela
 _MIN_RUN = 3              # linhas numéricas seguidas para considerar tabela sem bordas
 _RUN_GAP = 28             # pontos entre linhas de uma mesma tabela
+_MAX_LABEL_LINES = 2      # linhas de rótulo quebrado toleradas dentro do trecho
+_MAX_LABEL_CHARS = 40
 _SYMBOLS = re.compile(r"^[\W_ΔΔ∆%]+$")
 
 
-def _extend_to_header(page, y_start: float) -> float:
+def _extend_to_header(page, y_start: float, words: list[dict] | None = None) -> float:
     """Sobe `y_start` para incluir as linhas de cabeçalho logo acima da tabela.
 
     O pdfplumber só enxerga a grade desenhada; o cabeçalho ("3T26  3T25  Var. A/A")
@@ -123,7 +125,9 @@ def _extend_to_header(page, y_start: float) -> float:
     colada na tabela que cita um período; "∆ ∆ ∆" acima de um cabeçalho também entra."""
     if y_start <= 1:
         return y_start
-    lines = _group_lines([w for w in page.extract_words() if w["bottom"] <= y_start + 2])
+    if words is None:
+        words = page.extract_words()
+    lines = _group_lines([w for w in words if w["bottom"] <= y_start + 2])
     top, extended, took_period = y_start, y_start, False
     for line_top in sorted(lines, reverse=True)[:_MAX_HEADER_LINES]:
         words = lines[line_top]
@@ -151,11 +155,13 @@ def _borderless_runs(regions: list[LineRegion], tables: list[TableRegion],
     a tabela-resumo sem bordas (cabeçalho e linhas só alinhados) que o pdfplumber não vê."""
     runs: list[list[TextLine]] = []
     current: list[TextLine] = []
+    pending: list[TextLine] = []   # linhas curtas sem número: rótulo quebrado em duas linhas
 
     def close() -> None:
         if len(current) >= _MIN_RUN:
             runs.append(list(current))
         current.clear()
+        pending.clear()
 
     for region in regions:
         for line in region.lines:
@@ -166,11 +172,24 @@ def _borderless_runs(regions: list[LineRegion], tables: list[TableRegion],
                             or line.atoms[0].y0 - current[-1].atoms[0].y0 > _RUN_GAP):
                 close()
             if _numeric_tokens(line.text) >= 2:
+                current.extend(pending)
+                pending.clear()
                 current.append(line)
+            elif current and _is_label_fragment(line) and len(pending) < _MAX_LABEL_LINES:
+                pending.append(line)
             else:
                 close()
     close()
     return runs
+
+
+def _is_label_fragment(line: TextLine) -> bool:
+    """Linha curta, sem número e sem ponto final: o pedaço de um rótulo que quebrou
+    ("Resultado antes dos impostos e" / "participações"). Só entra no trecho se uma linha
+    numérica vier depois; parágrafo, com ponto e mais longo, continua fechando o trecho."""
+    text = line.text.strip()
+    return (0 < len(text) <= _MAX_LABEL_CHARS and not text.endswith(".")
+            and _numeric_tokens(text) == 0)
 
 
 _NUMBER = re.compile(r"\d[\d.,]*\d|\d")
@@ -184,6 +203,18 @@ def _keeps_numbers(run: list[TextLine], markdown: str) -> bool:
     return not (source - Counter(_NUMBER.findall(markdown)))
 
 
+def _atom_words(regions: list[LineRegion], bbox: PageBBox) -> list[dict]:
+    """Palavras dos átomos do PyMuPDF dentro de `bbox`, no formato que o `build_grid` lê."""
+    words = []
+    for region in regions:
+        for line in region.lines:
+            for a in line.atoms:
+                if a.page == bbox.page and bbox.y_start <= (a.y0 + a.y1) / 2 <= bbox.y_end:
+                    words.append({"text": a.text, "x0": a.x0, "x1": a.x1,
+                                  "top": a.y0, "bottom": a.y1})
+    return words
+
+
 def _borderless_tables(plumber_pdf, regions, tables, is_title) -> list[TableRegion]:
     found: list[TableRegion] = []
     for run in _borderless_runs(regions, tables, is_title):
@@ -194,7 +225,14 @@ def _borderless_tables(plumber_pdf, regions, tables, is_title) -> list[TableRegi
         bbox = PageBBox(page_index, 0, page.width, _extend_to_header(page, y0), y1)
         extracted = _extract_table_from_bbox(plumber_pdf, bbox)
         if extracted is None or not _keeps_numbers(run, extracted["markdown"]):
-            continue
+            # O pdfplumber picota palavras de alguns PDFs (caracteres que se sobrepõem em
+            # frações de ponto). Os átomos do PyMuPDF, que já detectaram o trecho, vêm inteiros.
+            above = _atom_words(regions, PageBBox(page_index, 0, page.width, 0, y1))
+            bbox = PageBBox(page_index, 0, page.width, _extend_to_header(page, y0, above), y1)
+            extracted = _extract_table_from_bbox(
+                plumber_pdf, bbox, words=_atom_words(regions, bbox))
+            if extracted is None or not _keeps_numbers(run, extracted["markdown"]):
+                continue
         found.append(TableRegion(
             region_type="table", page_spans=[bbox], page=page_index,
             y_start=bbox.y_start, y_end=bbox.y_end, **extracted))
@@ -290,14 +328,16 @@ def enrich_line_regions(
 def _extract_financial_table(
     page:        pdfplumber.page.Page, # type: ignore
     bbox:        PageBBox,
+    words:       list[dict] | None = None,
 ) -> list[list[str]] | None:
     cropped = page.crop((
         max(bbox.x_start, 0), max(bbox.y_start, 0),
         min(bbox.x_end, page.width), min(bbox.y_end, page.height),
     ))
 
-    words = [w for w in cropped.extract_words()
-             if w["x0"] >= 0 and w["x1"] <= page.width]
+    if words is None:
+        words = cropped.extract_words()
+    words = [w for w in words if w["x0"] >= 0 and w["x1"] <= page.width]
     if not words:
         return None
 
@@ -353,6 +393,7 @@ def _score_table_confidence(
 def _extract_table_from_bbox(
     plumber_pdf: pdfplumber.PDF, # type: ignore
     bbox:        "PageBBox",
+    words:       list[dict] | None = None,
 ) -> dict | None:
     """
     Retorna:
@@ -379,7 +420,7 @@ def _extract_table_from_bbox(
         y_start = y0, y_end = y1,
     )
 
-    rows = _extract_financial_table(page, clipped)
+    rows = _extract_financial_table(page, clipped, words)
     if not rows or not _is_coherent_table(rows): # type: ignore
         return None
 

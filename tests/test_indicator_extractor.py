@@ -95,3 +95,87 @@ def test_texto_so_entra_quando_nenhuma_tabela_trouxe_a_metrica():
     got = {i.nome: i for i in IndicatorExtractor.extract((section,), period="3T26")}
     assert got["EBITDA"].valor == "3.327"                                  # tabela vence o texto
     assert (got["Lucro Líquido"].valor, got["Lucro Líquido"].variacao) == ("US$ 1,3 bilhão", "-54%")
+
+
+def test_fragmento_sem_cabecalho_herda_as_colunas_do_balanco_datado():
+    """BB Seguridade p10: o parser parte o balanço; só o 1º pedaço leva 'Set/25 | Jun/26 | Set/26'.
+    Sem herdar as colunas, valeria a primeira (a mais antiga, 11.751.825)."""
+    head = ("| R$ mil | Set/25 | Jun/26 | Set/26 | s/Set/25 | s/Jun/26 |\n"
+            "| --- | --- | --- | --- | --- | --- |\n"
+            "| Ativo | 11.770.639 | 13.300.996 | 12.144.911 | 3,2 | (8,7) |")
+    fragment = ("|  |  |  |  |  |  |\n| --- | --- | --- | --- | --- | --- |\n"
+                "| Patrimônio líquido | 11.751.825 | 9.435.098 | 12.125.251 | 3,2 | 28,5 |")
+    found = _extract((head, 10), (fragment, 10))
+    assert found["Patrimônio Líquido"].valor == "12.125.251"
+    assert found["Patrimônio Líquido"].variacao == "3,2"
+
+
+def test_fragmento_de_outra_pagina_nao_herda_colunas():
+    head = ("| R$ mil | Set/25 | Jun/26 | Set/26 | s/Set/25 | s/Jun/26 |\n"
+            "| --- | --- | --- | --- | --- | --- |\n"
+            "| Ativo | 11.770.639 | 13.300.996 | 12.144.911 | 3,2 | (8,7) |")
+    fragment = ("|  |  |  |  |  |  |\n| --- | --- | --- | --- | --- | --- |\n"
+                "| Patrimônio líquido | 11.751.825 | 9.435.098 | 12.125.251 | 3,2 | 28,5 |")
+    found = _extract((head, 10), (fragment, 11))
+    assert found["Patrimônio Líquido"].valor != "12.125.251"
+
+
+def test_lucro_gerencial_recorrente_da_holding_e_o_lucro_liquido():
+    table = ("| R$ mil | 3T25 | 2T26 | 3T26 | s/3T25 | s/2T26 |\n| --- | --- | --- | --- | --- | --- |\n"
+             "| Lucro líquido gerencial recorrente | 2.561.929 | 2.151.702 | 2.432.098 | (5,1) | 13,0 |")
+    found = _extract((table, 4))
+    assert found["Lucro Líquido"].valor == "2.432.098"
+    assert found["Lucro Líquido"].variacao == "-5,1"
+
+
+def test_lucro_liquido_recorrente_simples_continua_fora():
+    table = ("| R$ milhões | 3T26 | 3T25 | Δ |\n| --- | --- | --- | --- |\n"
+             "| Lucro Líquido Recorrente | 25 | 46 | -44,8% |")
+    assert "Lucro Líquido" not in _extract((table, 3))
+
+
+def _cemig_section():
+    from resumo.summarizer.models import ContentItem
+    empty = "|  |  |  |  |\n| --- | --- | --- | --- |\n"
+    t1 = ContentItem(ContentType.TEXT, Confidence.HIGH, text="1T26 1T25 VAR. % Destaques Operacionais")
+    a = ContentItem(ContentType.TABLE, Confidence.HIGH, page=3,
+                    markdown=empty + "| Energia distribuída (MWh) | 13.454.458 | 13.503.030 | -0,4% |")
+    t2 = ContentItem(ContentType.TEXT, Confidence.HIGH, text="Destaques Financeiros (R$ milhões)")
+    b = ContentItem(ContentType.TABLE, Confidence.HIGH, page=3, unit="R$ milhões",
+                    markdown=empty + "| Receita operacional líquida | 10.462,5 | 9.844,2 | 6,3% |\n"
+                                     "| EBITDA Ajustado | 1.788,2 | 1.799,1 | -0,6% |\n"
+                                     "| Lucro Líquido | 979,0 | 1.038,7 | -5,8% |")
+    return Section("Indicadores Financeiros e Operacionais", 3, Confidence.HIGH, (t1, a, t2, b))
+
+
+def test_cabecalho_deixado_em_texto_antes_da_tabela_e_reconstruido():
+    """Cemig 1T26: '1T26 1T25 VAR. %' veio como texto e as tabelas, sem cabeçalho, eram lidas
+    pela posição (e perdiam para tabelas de outras páginas)."""
+    found = {i.nome: i for i in IndicatorExtractor.extract((_cemig_section(),), period="1T26")}
+    assert found["Receita Total"].valor == "10.462,5" and found["Receita Total"].variacao == "6,3%"
+    assert found["EBITDA"].valor == "1.788,2" and found["EBITDA"].variacao == "-0,6%"
+    assert found["Lucro Líquido"].valor == "979,0"
+
+
+def test_texto_que_nao_e_fila_de_periodos_nao_vira_cabecalho():
+    from resumo.summarizer.table_view import header_from_text
+    assert header_from_text("Destaques Financeiros (R$ milhões)", 4) is None
+    assert header_from_text("1T26 1T25 VAR. % Destaques", 5) is None      # nº de colunas não bate
+    assert header_from_text("1T26 1T25 VAR. % Destaques", 4) == ["", "1T26", "1T25", "VAR. %"]
+
+
+def _only_text(*texts):
+    from resumo.summarizer.models import ContentItem
+    return (Section("Destaques", 4, Confidence.HIGH, tuple(
+        ContentItem(ContentType.TEXT, Confidence.HIGH, text=t) for t in texts)),)
+
+
+def test_holding_nao_aceita_do_texto_a_eficiencia_de_uma_investida():
+    """Itaúsa: 'Índice de Eficiência de 37,5% no consolidado' é do Itaú Unibanco."""
+    sections = _only_text(
+        "Índice de Eficiência de 37,5% no consolidado e 35,6% no Brasil.",
+        "O lucro líquido foi de R$ 4,9 bilhões no trimestre.")
+    comum = {i.nome for i in IndicatorExtractor.extract(sections, period="3T26")}
+    holding = {i.nome for i in IndicatorExtractor.extract(sections, period="3T26", holding=True)}
+    assert comum == {"Índice de Eficiência", "Lucro Líquido"}
+    assert holding == {"Lucro Líquido"}      # o texto ainda fornece o lucro da própria holding

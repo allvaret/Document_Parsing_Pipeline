@@ -40,6 +40,16 @@
         "page": 23,
         "source_quote": "Patrimônio Líquido 505.631 417.587"
       }
+    ],
+    "forbidden": [
+      {
+        "metric": "Resultado Operacional",
+        "values": [
+          "26.464"
+        ],
+        "reason": "26.464 é o lucro operacional do segmento RTC; o consolidado é outro (Tabela 11, p21)",
+        "source": "p18 TABELA 8 – RESULTADOS DO RTC"
+      }
     ]
   },
   "vale_ifrs_3q26_por_1.pdf": {
@@ -169,6 +179,23 @@
         "page": 1,
         "source_quote": "Patrimônio Líquido 97.982 92.412 6%"
       }
+    ],
+    "forbidden": [
+      {
+        "metric": "Receita Total",
+        "reason": "a holding não tem receita; 2.336 é a Receita Líquida da Dexco",
+        "source": "p13 Dados Financeiros e Operacionais (Dexco)"
+      },
+      {
+        "metric": "EBITDA",
+        "reason": "a holding não tem EBITDA; 1.583 é o da Copa Energia",
+        "source": "p17 (Copa Energia)"
+      },
+      {
+        "metric": "Índice de Eficiência",
+        "reason": "37,5% é o do Itaú Unibanco, citado em texto",
+        "source": "p4 e p12 (Itaú Unibanco)"
+      }
     ]
   },
   "release_3t26pomo.pdf": {
@@ -229,6 +256,114 @@
         "period": "3T26",
         "page": 1,
         "source_quote": "Patrimônio Líquido 4.260,8 4.240,2 0,5%"
+      }
+    ]
+  },
+  "bb-seguridade-2026-09-30-mGHjhQkr.pdf": {
+    "ticker": "BBSE3",
+    "period": "3T26",
+    "report_type_expected": "EARNINGS_RELEASE",
+    "keypoints": [
+      {
+        "metric": "Lucro Líquido",
+        "value_text": "2.432.098",
+        "variation_text": "-5,1",
+        "variation_base": "3T25",
+        "period": "3T26",
+        "page": 4,
+        "source_quote": "Lucro líquido gerencial recorrente 2.561.929 2.151.702 2.432.098 (5,1) 13,0"
+      },
+      {
+        "metric": "Patrimônio Líquido",
+        "value_text": "12.125.251",
+        "variation_text": "3,2",
+        "variation_base": "3T25",
+        "period": "3T26",
+        "page": 10,
+        "source_quote": "Patrimônio líquido 11.751.825 9.435.098 12.125.251 3,2 28,5"
+      }
+    ],
+    "forbidden": [
+      {
+        "metric": "Margem Líquida",
+        "reason": "62,8% é a margem da BB Corretora (p54), não da holding",
+        "source": "p54 Tabela 51 – BB Corretora"
+      },
+      {
+        "metric": "Resultado Operacional",
+        "values": [
+          "6.907"
+        ],
+        "reason": "6.907 é o da Brasildental (p50), não da holding",
+        "source": "p50 Tabela 47 – Brasildental"
+      }
+    ]
+  },
+  "Press-release-Cemig-2026-09-30-PzCTndtw.pdf": {
+    "ticker": "CMIG4",
+    "period": "3T26",
+    "report_type_expected": "EARNINGS_RELEASE",
+    "keypoints": [
+      {
+        "metric": "Receita Total",
+        "value_text": "11.163,4",
+        "variation_text": "5,1%",
+        "variation_base": "3T25",
+        "period": "3T26",
+        "page": 4,
+        "source_quote": "Receita operacional líquida 11.163,4 10.619,7 5,1% 11.156,2 0,1%"
+      },
+      {
+        "metric": "EBITDA",
+        "value_text": "1.992,8",
+        "variation_text": "31,1%",
+        "variation_base": "3T25",
+        "period": "3T26",
+        "page": 4,
+        "source_quote": "EBITDA Ajustado 1.992,8 1.520,5 31,1% 2.472,4 -19,4%"
+      },
+      {
+        "metric": "Lucro Líquido",
+        "value_text": "1.717,0",
+        "variation_text": "115,5%",
+        "variation_base": "3T25",
+        "period": "3T26",
+        "page": 4,
+        "source_quote": "Lucro Líquido 1.717,0 796,7 115,5% 945,4 81,6%"
+      }
+    ]
+  },
+  "Press-release-Cemig-2026-03-31-9TztM76c.pdf": {
+    "ticker": "CMIG4",
+    "period": "1T26",
+    "report_type_expected": "EARNINGS_RELEASE",
+    "keypoints": [
+      {
+        "metric": "Receita Total",
+        "value_text": "10.462,5",
+        "variation_text": "6,3%",
+        "variation_base": "1T25",
+        "period": "1T26",
+        "page": 3,
+        "source_quote": "Receita operacional líquida 10.462,5 9.844,2 6,3%"
+      },
+      {
+        "metric": "EBITDA",
+        "value_text": "1.788,2",
+        "variation_text": "-0,6%",
+        "variation_base": "1T25",
+        "period": "1T26",
+        "page": 3,
+        "source_quote": "EBITDA Ajustado 1.788,2 1.799,1 -0,6%"
+      },
+      {
+        "metric": "Lucro Líquido",
+        "value_text": "979,0",
+        "variation_text": "-5,8%",
+        "variation_base": "1T25",
+        "period": "1T26",
+        "page": 3,
+        "source_quote": "Lucro Líquido 979,0 1.038,7 -5,8%"
       }
     ]
   }
