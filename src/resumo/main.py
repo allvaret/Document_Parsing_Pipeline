@@ -6,7 +6,8 @@ Uso:
     python -m resumo.main relatorio.pdf --mode llm --provider gemini --ticker BBSE3
 
 Cada execução grava arquivos novos (`<pdf>_<data-hora>_result.json`), sem sobrescrever
-os anteriores, para comparar testes ao longo do tempo.
+os anteriores, para comparar testes ao longo do tempo. Resumo reprovado na verificação
+também é gravado (`..._rejected_result.json`, com os motivos e o texto) e sai com código 1.
 """
 
 from __future__ import annotations
@@ -16,10 +17,11 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from resumo.LLM.errors import LLMError
+from resumo.LLM.errors import LLMError, SummaryRejectedError
 from resumo.LLM.factory import PROVIDERS, make_provider
 from resumo.LLM.summarize_pipeline import SummaryMode
 from resumo.pipeline import process_document
+from resumo.result import PROMPT_VERSION
 from utils.save_results import save_output
 
 
@@ -39,6 +41,15 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _save(args: argparse.Namespace, data: dict, payload: dict, tag: str = "") -> Path:
+    """Grava os dois JSON da execução com a mesma data e hora no nome."""
+    now = datetime.now().astimezone()          # hora local com fuso
+    stamp = now.strftime("%Y%m%d-%H%M%S") + tag
+    save_output(payload, args.pdf, f"{stamp}_sections", args.out_dir)
+    data = {"generated_at": now.isoformat(timespec="seconds"), **data}
+    return save_output(data, args.pdf, f"{stamp}_result", args.out_dir)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
 
@@ -53,15 +64,18 @@ def main(argv: list[str] | None = None) -> int:
     try:
         result, payload = process_document(args.pdf, args.mode, provider, args.ticker,
                                           holding=args.holding)
+    except SummaryRejectedError as e:
+        rejection = {"model": provider.name, "prompt_version": PROMPT_VERSION,
+                     "problems": e.problems, "text": e.text}
+        out = _save(args, {"status": "rejected", "rejection": rejection, **e.result.to_dict()},
+                    e.payload, "_rejected")
+        print(f"[ERRO] {e} -> {out}", file=sys.stderr)
+        return 1
     except (FileNotFoundError, LLMError) as e:
         print(f"[ERRO] {e}", file=sys.stderr)
         return 1
 
-    now = datetime.now().astimezone()          # hora local com fuso
-    stamp = now.strftime("%Y%m%d-%H%M%S")
-    data = {"generated_at": now.isoformat(timespec="seconds"), **result.to_dict()}
-    save_output(payload, args.pdf, f"{stamp}_sections", args.out_dir)
-    out = save_output(data, args.pdf, f"{stamp}_result", args.out_dir)
+    out = _save(args, result.to_dict(), payload)
 
     missing = result.missing_storage_keys()
     if missing:

@@ -14,6 +14,7 @@ from typing import Optional
 
 from resumo.extractor.parser_pipeline import parse_document
 from resumo.extractor.section.json_pipeline import serialize
+from resumo.LLM.errors import SummaryRejectedError
 from resumo.LLM.provider import LLMProvider
 from resumo.LLM.summarize_pipeline import SummaryMode, summarize_heuristic, summarize_llm
 from resumo.result import (
@@ -122,5 +123,9 @@ def process_document(
         summaries=tuple(summaries),
     )
     if mode is SummaryMode.LLM:
-        result = attach_llm_summary(result, payload, provider)
+        try:
+            result = attach_llm_summary(result, payload, provider)
+        except SummaryRejectedError as e:
+            e.result, e.payload = result, payload
+            raise
     return result, payload

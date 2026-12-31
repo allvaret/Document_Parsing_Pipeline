@@ -34,3 +34,6 @@ class SummaryRejectedError(LLMError):
         super().__init__("resumo reprovado: " + "; ".join(problems))
         self.problems = problems
         self.text = text
+        # Preenchidos por `process_document`: o que já estava pronto antes da reprovação.
+        self.result = None
+        self.payload = None
