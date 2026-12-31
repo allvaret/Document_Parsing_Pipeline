@@ -3,7 +3,8 @@ Verificação determinística do resumo narrativo, antes de gravar.
 
 Reprova (nunca corrige) quando:
   - um valor ou percentual citado não existe nem nos keypoints nem no documento;
-  - o valor atribuído a uma métrica difere do keypoint dela;
+  - o valor atribuído a uma métrica difere do keypoint dela (só em "Resultado do
+    período": nas outras seções o mesmo rótulo costuma ser de segmento ou outra linha);
   - falta uma das quatro seções, ou um trecho do prompt vazou para a resposta.
 
 É estrita de propósito: arredondar ou converter unidade reprova. Não confere unidade,
@@ -64,6 +65,21 @@ def _fold(text: str) -> str:
     return "".join(c for c in decomposed if not unicodedata.combining(c)).casefold()
 
 
+def _result_section(summary: str) -> str:
+    """Texto de "Resultado do período". Sem esse título, devolve tudo (confere demais,
+    nunca de menos)."""
+    titles = [_fold(s) for s in SECTIONS]
+    body, inside, found = [], False, False
+    for line in summary.splitlines():
+        title = _fold(line).strip(" #*:\t")
+        if title in titles:
+            inside = title == titles[0]
+            found = found or inside
+        elif inside:
+            body.append(line)
+    return "\n".join(body) if found else summary
+
+
 def _wrong_attributions(summary: str, keypoints: dict[str, str]) -> list[str]:
     problems = []
     for metric in TEXT_METRICS:
@@ -100,7 +116,7 @@ def verify_summary(
         m.group(1) for m in _NUMBER.finditer(summary)
         if _is_financial(summary, m) and _canonical(m.group(1)) not in known)
     problems = [f"número fora do documento: {n}" for n in unknown]
-    problems += _wrong_attributions(summary, {k.metric: k.value_text for k in keypoints})
+    problems += _wrong_attributions(_result_section(summary), {k.metric: k.value_text for k in keypoints})
 
     folded = _fold(summary)
     problems += [f"seção ausente: {s}" for s in SECTIONS if _fold(s) not in folded]
