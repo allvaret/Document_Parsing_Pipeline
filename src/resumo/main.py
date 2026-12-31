@@ -4,12 +4,16 @@ CLI para processar um único PDF.
 Uso:
     python -m resumo.main "assets/Earnings Release 3T25.pdf" --mode heuristic
     python -m resumo.main relatorio.pdf --mode llm --provider gemini --ticker BBSE3
+
+Cada execução grava arquivos novos (`<pdf>_<data-hora>_result.json`), sem sobrescrever
+os anteriores, para comparar testes ao longo do tempo.
 """
 
 from __future__ import annotations
 
 import argparse
 import sys
+from datetime import datetime
 from pathlib import Path
 
 from resumo.LLM.errors import LLMError
@@ -53,8 +57,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[ERRO] {e}", file=sys.stderr)
         return 1
 
-    save_output(payload, args.pdf, "sections", args.out_dir)
-    out = save_output(result.to_dict(), args.pdf, "result", args.out_dir)
+    now = datetime.now().astimezone()          # hora local com fuso
+    stamp = now.strftime("%Y%m%d-%H%M%S")
+    data = {"generated_at": now.isoformat(timespec="seconds"), **result.to_dict()}
+    save_output(payload, args.pdf, f"{stamp}_sections", args.out_dir)
+    out = save_output(data, args.pdf, f"{stamp}_result", args.out_dir)
 
     missing = result.missing_storage_keys()
     if missing:
