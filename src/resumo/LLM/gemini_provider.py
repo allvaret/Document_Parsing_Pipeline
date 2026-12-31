@@ -66,7 +66,8 @@ class GeminiProvider:
     retries: int = DEFAULT_RETRIES
     retry_wait: float = DEFAULT_RETRY_WAIT
     temperature: float = 0.2
-    max_output_tokens: int = 8192
+    # Teto da saída, raciocínio incluído: com 8192 o "thinking" sozinho truncava o resumo.
+    max_output_tokens: int = 32768
     last_stats: dict = field(default_factory=dict, compare=False, repr=False)
     # Limite de entrada do modelo, lido em `is_available` (para `ctx_usage`).
     _info: dict = field(default_factory=dict, compare=False, repr=False)
